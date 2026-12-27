@@ -29,6 +29,9 @@ globalThis.MatrixAvatar = (() => {
   const line = (d, color = INK, width = 3.5) => `<path d="${d}" fill="none" stroke="${color}" stroke-width="${width}"/>`;
   const star = (x, y, r, fill, more = '') => p(`M${x} ${y - r}Q${x + r * 0.16} ${y - r * 0.16} ${x + r} ${y}Q${x + r * 0.16} ${y + r * 0.16} ${x} ${y + r}Q${x - r * 0.16} ${y + r * 0.16} ${x - r} ${y}Q${x - r * 0.16} ${y - r * 0.16} ${x} ${y - r}Z`, fill, more);
 
+  const crown = (metal, dark, tips, gems) => p('M60 88L54 40L80 60L100 30L120 60L146 40L140 88Q100 98 60 88Z', metal) + line('M61 78Q100 88 139 78', dark, 3)
+    + o(100, 70, 6, gems[0], THIN) + o(76, 67, 4.5, gems[1], THIN) + o(124, 67, 4.5, gems[1], THIN) + [[54, 39], [100, 29], [146, 39]].map(([x, y]) => o(x, y, 5, tips, THIN)).join('');
+  const leaf = ([x, y, turn]) => `<ellipse cx="${x}" cy="${y}" rx="11" ry="5.5" fill="#54b56b" stroke-width="2.5" transform="rotate(${turn} ${x} ${y})"/>`;
   const HATS = {
     flower: [0, 1, 2, 3, 4].map(i => o(132 + 10 * Math.sin(i * 1.257), 82 - 10 * Math.cos(i * 1.257), 7.5, '#ff7fb0', THIN)).join('') + o(132, 82, 6, '#ffd23c', THIN),
     cap: p('M58 84Q56 44 100 44Q144 44 142 84Z', '#e5484d') + line('M100 44Q82 56 80 84', '#b22f38', 3) + p('M96 78Q152 70 174 86Q150 95 96 90Z', '#b22f38') + o(100, 43, 5, '#b22f38'),
@@ -38,7 +41,12 @@ globalThis.MatrixAvatar = (() => {
     graduate: p('M64 62V84Q100 98 136 84V62Z', '#2b3350') + p('M100 34L166 56L100 78L34 56Z', '#3a456b') + line('M100 56L152 64V88', '#ffd23c', 3.5) + p('M147 86H157L159 102H145Z', '#ffd23c', THIN),
     tophat: p('M66 78L62 24Q100 14 138 24L134 78Z', '#2b3350') + p('M65 62Q100 70 135 62L134 78H66Z', '#d8344a') + p('M44 80Q44 74 52 74H148Q156 74 156 80Q156 90 148 90H52Q44 90 44 80Z', '#2b3350'),
     wizard: p('M62 82Q84 46 92 8Q108 22 126 20Q114 32 138 82Z', '#4a3bb5') + star(98, 50, 10, '#ffd23c', NONE) + star(116, 68, 7, '#ffd23c', NONE) + star(84, 72, 5, '#ffd23c', NONE) + p('M34 84Q34 74 100 74Q166 74 166 84Q166 94 100 94Q34 94 34 84Z', '#4a3bb5'),
-    crown: p('M60 88L54 40L80 60L100 30L120 60L146 40L140 88Q100 98 60 88Z', '#ffcf3a') + line('M61 78Q100 88 139 78', '#c98d0f', 3) + o(100, 70, 6, '#e5484d', THIN) + o(76, 67, 4.5, '#3fa2ff', THIN) + o(124, 67, 4.5, '#3fa2ff', THIN) + o(54, 39, 5, '#fff3b8', THIN) + o(100, 29, 5, '#fff3b8', THIN) + o(146, 39, 5, '#fff3b8', THIN),
+    crown: crown('#ffcf3a', '#c98d0f', '#fff3b8', ['#e5484d', '#3fa2ff']),
+    laurel: [[52, 98, -80], [150, 98, 80], [55, 82, -55], [147, 82, 55], [68, 71, -28], [134, 71, 28], [85, 66, -8], [117, 66, 8]].map(leaf).join('') + o(101, 67, 6, '#ffcf3a', THIN),
+    'bronze-crown': crown('#d98a4e', '#9a5526', '#f3c39a', ['#54b56b', '#ffe27a']),
+    'silver-crown': crown('#d5deea', '#8f9db3', '#ffffff', ['#3fa2ff', '#c09cf8']),
+    'diamond-crown': crown('#a9ecff', '#3fa2ff', '#ffffff', ['#ffffff', '#ff8fd0']) + star(150, 58, 9, '#ffffff', THIN) + star(48, 62, 7, '#ffffff', THIN) + star(118, 24, 6, '#ffffff', THIN),
+    helmet: p('M98 48Q92 18 128 14Q156 12 164 34Q136 28 116 52Z', '#e5484d') + p('M46 104Q40 46 100 46Q160 46 154 104H142Q138 90 100 90Q62 90 58 104Z', '#c3cddc') + line('M100 47V90', '#8792a8', 4) + [66, 82, 118, 134].map(x => o(x, x > 80 && x < 120 ? 80 : 84, 2.5, '#8792a8', NONE)).join(''),
   };
   const heart = x => p(`M${x} 128C${x - 26} 112 ${x - 18} 94 ${x - 8} 95Q${x} 96 ${x} 103Q${x} 96 ${x + 8} 95C${x + 18} 94 ${x + 26} 112 ${x} 128Z`, '#ff4f7b');
   const FACES = {
@@ -57,9 +65,11 @@ globalThis.MatrixAvatar = (() => {
     overalls: { sleeve: '#ffd23c', front: p(SHIRT, '#ffd23c') + p('M62 136L74 140V152H126V140L138 136V152L150 156V158Q150 186 122 186H78Q50 186 50 158V156L62 152Z', '#3f74c4') + o(68, 150, 4, '#ffe27a', THIN) + o(132, 150, 4, '#ffe27a', THIN) },
     suit: { sleeve: '#2b3350', front: p(SHIRT, '#2b3350') + p('M78 146L100 184L122 146Q100 152 78 146Z', '#ffffff') + p('M100 149L84 141V157ZM100 149L116 141V157Z', '#e5484d') + o(100, 149, 4, '#e5484d') },
     cape: { back: p('M54 128Q22 170 20 198Q60 188 100 196Q140 188 180 198Q178 170 146 128Z', '#c42a3a'), front: p('M48 132Q100 150 152 132V141Q100 160 48 141Z', '#e5484d') + o(100, 151, 6, '#ffd23c') },
+    armor: { sleeve: '#c3cddc', front: p(SHIRT, '#c3cddc') + line('M100 156V186M52 168Q100 180 148 168', '#8792a8', 3) + p(COLLAR, '#8792a8') + [62, 81, 119, 138].map(x => o(x, x > 80 && x < 120 ? 152 : 148, 2.5, '#eef2f8', NONE)).join('') },
     space: { sleeve: '#eef2f8', front: p(SHIRT, '#eef2f8') + p(COLLAR, '#b8c4d8') + o(64, 168, 4.5, '#e5484d', THIN) + line('M134 163H143M134 171H142', '#3fa2ff', 4) },
   };
   // In the raised hand, which is at (170,126).
+  const sword = (blade, middle, guard, grip, behind = '') => `<g transform="rotate(12 170 126)">${behind}${p('M161 104V46L170 28L179 46V104Z', blade)}${line('M170 44V98', middle, 3)}${p('M152 101H188Q192 106 188 111H152Q148 106 152 101Z', guard)}${p('M165 111H175V136H165Z', grip, THIN)}${o(170, 140, 6, guard, THIN)}</g>`;
   const HOLDS = {
     pencil: `<g transform="rotate(14 170 126)">${p('M163 76H177V134H163Z', '#ffd23c') + p('M163 76L170 58L177 76Z', '#ffe9c4') + p('M168 63L170 58L172 63Z', INK, NONE) + p('M163 134H177V142H163Z', '#ff8fb4')}</g>`,
     balloon: line('M170 128Q176 100 172 76', INK, 2.5) + p('M172 72L166 80H178Z', '#e5484d', THIN) + p('M172 74Q150 60 152 38Q154 18 173 18Q192 18 193 38Q193 60 172 74Z', '#ff5a5f') + line('M163 32Q165 26 171 25', '#ffffff', 4),
@@ -67,6 +77,11 @@ globalThis.MatrixAvatar = (() => {
     calculator: p('M154 76H186Q190 76 190 80V126Q190 130 186 130H154Q150 130 150 126V80Q150 76 154 76Z', '#5d6b8f') + p('M156 82H184V94H156Z', '#c9f2d3', THIN) + [0, 1, 2].flatMap(i => [0, 1, 2].map(j => `<rect x="${156 + 10 * j}" y="${99 + 9 * i}" width="7" height="6" rx="1.5" fill="${j === 2 ? '#ff9a2e' : '#ffffff'}" stroke="none"/>`)).join(''),
     wand: line('M166 136L180 82', INK, 8) + line('M166 136L180 82', '#8a5a3a', 3.5) + star(183, 66, 19, '#ffd23c') + star(158, 78, 6, '#ffd23c', NONE) + star(194, 98, 5, '#ffd23c', NONE),
     trophy: line('M156 74Q144 74 146 86Q148 96 160 98M186 74Q198 74 196 86Q194 96 182 98', INK, 8) + line('M156 74Q144 74 146 86Q148 96 160 98M186 74Q198 74 196 86Q194 96 182 98', '#ffcf3a', 3) + p('M155 66H187V86Q187 106 171 108Q155 106 155 86Z', '#ffcf3a') + p('M167 108H175V118H183V127H159V118H167Z', '#e0a21b') + star(171, 85, 9, '#ffffff', NONE),
+    'wood-sword': sword('#e0ab70', '#b97a32', '#a56a3a', '#6b442a'),
+    sword: sword('#e6edf6', '#a9b6cc', '#8792a8', '#6b442a'),
+    'fire-sword': sword('#ffb03a', '#fff3b0', '#3a456b', '#e0262f', p('M170 4Q176 22 188 34Q190 28 189 22Q204 52 194 82Q190 102 170 106Q150 102 146 82Q142 60 152 42Q153 50 158 52Q156 24 170 4Z', '#ee4b1f')),
+    'legend-sword': sword('url(#av-rainbow)', '#ffffff', '#ffcf3a', '#6a27c9') + star(162, 40, 8, '#ffe27a', THIN) + star(205, 62, 9, '#ffe27a', THIN) + star(158, 84, 6, '#ffe27a', THIN),
+    shield: p('M145 84Q163 84 171 74Q179 84 197 84V112Q196 136 171 147Q146 136 145 112Z', '#e6edf6') + p('M152 91Q164 90 171 83Q178 90 190 91V112Q189 130 171 139Q153 130 152 112Z', '#3f74c4', THIN) + star(171, 106, 14, '#ffcf3a', THIN),
   };
 
   const DEFS = `<defs><linearGradient id="av-gold" x2="0" y2="1"><stop stop-color="#fff0a6"/><stop offset=".55" stop-color="#ffcf3a"/><stop offset="1" stop-color="#eda71c"/></linearGradient>

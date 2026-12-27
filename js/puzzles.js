@@ -1,6 +1,6 @@
 // The four puzzles of a round, generated from a seed: the same seed gives everyone the same round.
 globalThis.MatrixPuzzles = (() => {
-  const { rref, inverse, mulM, toF } = globalThis.MatrixMath;
+  const { rref, rowOp, augment, inverse, mulM, toF } = globalThis.MatrixMath;
 
   // Day 1 of the game. The day number follows the player's own calendar date.
   const FIRST_DAY = Date.UTC(2026, 11, 27);
@@ -37,6 +37,24 @@ globalThis.MatrixPuzzles = (() => {
     return A;
   };
 
+  // The same for a big matrix: a step that would make a number too large is left out.
+  const wander = (r, M, steps, limit) => {
+    const A = M.map(row => row.slice());
+    for (let tries = 0; tries < 4000 && steps > 0; tries++) {
+      const i = r.int(0, A.length - 1), j = (i + r.int(1, A.length - 1)) % A.length, c = r.nonzero(2);
+      const row = A[i].map((x, t) => x + c * A[j][t]);
+      if (row.every(x => !x) || max([row]) > limit) continue;
+      A[i] = row; steps--;
+    }
+    return A;
+  };
+  // Can it be done by hand? On the usual way to the canonical form of the first n columns, no
+  // number has more than two digits and no denominator is above 6.
+  const humane = (A, n) => {
+    let B = toF(A);
+    return rref(B, n).ops.every(op => { B = rowOp(B, op); return B.flat().every(x => Math.abs(x.n) < 100 && x.d <= 6); });
+  };
+
   // Pivot columns for a coefficient matrix with n unknowns: usually the first ones, sometimes not.
   const pivotColumns = (r, n, rank) => {
     const pivots = [0];
@@ -68,6 +86,12 @@ globalThis.MatrixPuzzles = (() => {
       homogeneous: [[4, 4], [4, 3], [4, 3], [4, 2]],
       shapes: [[3, 3, 3], [4, 3, 3], [3, 4, 3]], entries: [-9, 9], inverse: [3], fractions: true,
     },
+    extreme: {
+      rows: 6, steps: [35, 45], limit: 9, free: 5, zeros: 5, big: true,
+      systems: [[6, 6, 1], [6, 6, 1], [6, 5, 1], [6, 5, 1], [6, 4, 1], [6, 5, 0]],
+      homogeneous: [[6, 5], [6, 5], [6, 4], [6, 6]],
+      shapes: [[4, 4, 4], [5, 4, 4], [4, 4, 5], [4, 5, 4]], entries: [-9, 9], inverse: [4],
+    },
   };
 
   // An integer matrix whose canonical form has these pivots and small integers.
@@ -78,10 +102,11 @@ globalThis.MatrixPuzzles = (() => {
       const R = Array.from({ length: level.rows }, (_, i) => Array.from({ length: cols }, (_, j) =>
         i >= pivots.length ? 0 : pivots.includes(j) ? +(pivots[i] === j) : j > pivots[i] ? r.int(-level.free, level.free) : 0));
       if (R[0].some((_, j) => R.every(row => !row[j]))) continue;
-      const A = scramble(r, R, r.int(...level.steps));
+      const A = level.big ? wander(r, R, r.int(...level.steps), level.limit) : scramble(r, R, r.int(...level.steps));
       if (max(A) > level.limit || zeros(A) > level.zeros || A.filter(row => !row[0]).length > 1) continue;
       // With rank 1 the rows are always proportional.
       if (pivots.filter(c => c < n).length > 1 && anyProportional(A.map(row => row.slice(0, n)))) continue;
+      if (level.big && !humane(A, n)) continue;
       return A;
     }
   };
@@ -115,8 +140,24 @@ globalThis.MatrixPuzzles = (() => {
   const determinant = A => A.length === 2 ? A[0][0] * A[1][1] - A[0][1] * A[1][0]
     : A[0].reduce((s, x, j) => s + (j % 2 ? -x : x) * determinant(A.slice(1).map(row => row.filter((_, t) => t !== j))), 0);
 
+  const unit = n => Array.from({ length: n }, (_, i) => Array.from({ length: n }, (_, j) => +(i === j)));
+  const invertBig = (r, n) => {
+    const singular = r.next() < 0.3;
+    for (;;) {
+      let A;
+      if (singular) {
+        A = Array.from({ length: n - 1 }, () => Array.from({ length: n }, () => r.int(-4, 4)));
+        const by = A.map(() => r.nonzero(2));
+        A.splice(r.int(0, n - 1), 0, A[0].map((_, j) => A.reduce((s, row, i) => s + by[i] * row[j], 0)));
+        if (rref(A).rank < n - 1) continue;
+      } else A = wander(r, unit(n), r.int(20, 30), 9);
+      if (max(A) > 9 || zeros(A) > 2 || anyProportional(A) || !humane(augment(A), n)) continue;
+      return { type: 'invert', matrix: A, answer: inverse(A) };
+    }
+  };
   // sizes: the possible n. fractions: a 3×3 whose inverse is not all integers.
   const invert = (r, { inverse: sizes, fractions }) => {
+    if (sizes[0] > 3) return invertBig(r, sizes[0]);
     const n = sizes.length > 1 ? (r.next() < 0.4 ? 2 : 3) : sizes[0], singular = r.next() < 0.3;
     for (;;) {
       let A;

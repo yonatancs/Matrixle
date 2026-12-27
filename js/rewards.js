@@ -4,15 +4,18 @@ globalThis.MatrixRewards = (() => {
   const LIMITS = { computer: 1200, manual: 1800, paper: 1500 };
   const points = (seconds, correct, streak, mode = 'computer') => Math.max(0, LIMITS[mode] - seconds) * correct * streak;
 
-  // Training pays per solved exercise, by its own time, without the streak. Even the hard
-  // level gives a quarter of what one daily answer gives.
+  // Training and battles pay per solved matrix, by its own time, without the streak: the seconds left
+  // out of limit, divided. That is less than one daily answer gives, at any level.
   const LEVELS = [
-    { id: 'easy', name: 'קל', divide: 20 },
-    { id: 'medium', name: 'בינוני', divide: 8 },
-    { id: 'hard', name: 'קשה', divide: 4 },
+    { id: 'easy', name: 'קל', limit: 1200, divide: 20 },
+    { id: 'medium', name: 'בינוני', limit: 1200, divide: 8 },
+    { id: 'hard', name: 'קשה', limit: 1200, divide: 4 },
+    { id: 'extreme', name: 'Extreme', limit: 3600, divide: 4 },
   ];
-  const drillPoints = (seconds, level) => Math.floor(Math.max(0, LIMITS.computer - seconds) / LEVELS.find(x => x.id === level).divide);
+  const level = id => LEVELS.find(x => x.id === id);
+  const drillPoints = (seconds, id) => Math.floor(Math.max(0, level(id).limit - seconds) / level(id).divide);
 
+  // days: a streak prize. wins: free from this many battles won. Everything else has a price.
   // kind: 'use' items are counted and used up, the others are bought once and one of each kind is
   // in use: 'skin', 'marks', and what the avatar wears (drawn in js/avatar.js).
   const ITEMS = [
@@ -70,6 +73,17 @@ globalThis.MatrixRewards = (() => {
     { id: 'calculator', kind: 'hold', price: 6000, name: 'מחשבון' },
     { id: 'wand', kind: 'hold', price: 18000, name: 'שרביט' },
     { id: 'trophy', kind: 'hold', price: 40000, name: 'גביע' },
+    { id: 'wood-sword', kind: 'hold', wins: 1, name: 'חרב עץ' },
+    { id: 'laurel', kind: 'hat', wins: 3, name: 'זר ניצחון' },
+    { id: 'bronze-crown', kind: 'hat', wins: 5, name: 'כתר ארד' },
+    { id: 'sword', kind: 'hold', wins: 10, name: 'חרב ברזל' },
+    { id: 'shield', kind: 'hold', wins: 15, name: 'מגן' },
+    { id: 'silver-crown', kind: 'hat', wins: 20, name: 'כתר כסף' },
+    { id: 'helmet', kind: 'hat', wins: 30, name: 'קסדת אביר' },
+    { id: 'armor', kind: 'clothes', wins: 40, name: 'שריון' },
+    { id: 'fire-sword', kind: 'hold', wins: 50, name: 'חרב אש' },
+    { id: 'diamond-crown', kind: 'hat', wins: 75, name: 'כתר יהלומים' },
+    { id: 'legend-sword', kind: 'hold', wins: 100, name: 'חרב האגדה' },
   ];
   const item = id => ITEMS.find(x => x.id === id);
 
@@ -84,7 +98,7 @@ globalThis.MatrixRewards = (() => {
     { days: 100, points: 300000 },
   ];
 
-  const EMPTY = { v: 2, last: 0, played: 0, streak: 0, longest: 0, best: null, points: 0, hints: 0, freezes: 0, owned: [], skin: 'notebook', marks: 'squares', color: 'blue', hat: 'no-hat', face: 'no-face', clothes: 'no-clothes', hold: 'no-hold', mode: 'computer', drill: { kind: 'reduce', level: 'easy' } };
+  const EMPTY = { v: 2, last: 0, played: 0, streak: 0, longest: 0, best: null, points: 0, hints: 0, freezes: 0, owned: [], skin: 'notebook', marks: 'squares', color: 'blue', hat: 'no-hat', face: 'no-face', clothes: 'no-clothes', hold: 'no-hold', mode: 'computer', drill: { kind: 'reduce', level: 'easy' }, fights: 0, wins: 0, fight: { mode: 'computer', level: 'medium' } };
 
   // The first version had other puzzles and no points, so a round already played today may be played again.
   const upgrade = (saved, today) => {
@@ -130,7 +144,7 @@ globalThis.MatrixRewards = (() => {
   // Two devices changed the same account while apart. base is what both began from, mine and
   // theirs are what each has now. Purchases and points of both are kept.
   const further = (a, b) => (b.last - a.last || b.played - a.played || b.points - a.points) > 0 ? b : a;
-  const ROUND = ['last', 'played', 'streak', 'longest', 'best'], COUNTS = ['points', 'hints', 'freezes'];
+  const ROUND = ['last', 'played', 'streak', 'longest', 'best'], COUNTS = ['points', 'hints', 'freezes', 'fights', 'wins'];
   const merge = (base, mine, theirs) => {
     const both = k => mine[k] !== base[k] && theirs[k] !== base[k];
     // The same round, or the same gift, on both would count twice.
@@ -143,7 +157,7 @@ globalThis.MatrixRewards = (() => {
     return s;
   };
 
-  const owns = (s, x) => x.price === 0 || s.owned.includes(x.id);
+  const owns = (s, x) => x.price === 0 || s.wins >= x.wins || s.owned.includes(x.id);
   const canBuy = (s, x) => x.price > 0 && s.points >= x.price && (x.kind === 'use' ? !x.max || s[x.id] < x.max : !owns(s, x));
   const buy = (s, id) => {
     const x = item(id);
@@ -154,5 +168,5 @@ globalThis.MatrixRewards = (() => {
     return t;
   };
 
-  return { LIMITS, LEVELS, drillPoints, ITEMS, REWARDS, EMPTY, points, item, upgrade, gift, alive, settle, merge, owns, canBuy, buy };
+  return { LIMITS, LEVELS, level, drillPoints, ITEMS, REWARDS, EMPTY, points, item, upgrade, gift, alive, settle, merge, owns, canBuy, buy };
 })();

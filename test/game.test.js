@@ -4,7 +4,9 @@ require('../js/math.js');
 require('../js/puzzles.js');
 require('../js/rewards.js');
 require('../js/avatar.js');
-require('../js/duel.js');
+require('../js/cloud.js');
+require('../js/battles.js');
+require('../js/friends.js');
 require('../js/learn.js');
 const M = globalThis.MatrixMath, P = globalThis.MatrixPuzzles, W = globalThis.MatrixRewards;
 const DAYS = 3000;
@@ -178,8 +180,8 @@ test('the daily puzzles never change once they are out', () => {
   assert.equal(hash.digest('hex'), '60a3b1e6c17bf94d14a5ea91101bba6abeddbfa1');
 });
 
-for (const level of ['easy', 'medium', 'hard']) test(`training, ${level}: every exercise is sound`, () => {
-  const kinds = {}, rows = { easy: 2, medium: 3, hard: 4 }[level];
+for (const level of ['easy', 'medium', 'hard', 'extreme']) test(`training, ${level}: every exercise is sound`, () => {
+  const kinds = {}, rows = { easy: 2, medium: 3, hard: 4, extreme: 6 }[level];
   let singular = 0, fractions = 0;
   for (let i = 0; i < 400; i++) {
     const round = P.drill(`t${i}`, 'all', level);
@@ -203,22 +205,54 @@ for (const level of ['easy', 'medium', 'hard']) test(`training, ${level}: every 
 });
 
 test('training pays less than a daily answer', () => {
-  assert.deepEqual(['easy', 'medium', 'hard'].map(l => W.drillPoints(200, l)), [50, 125, 250]);
+  assert.deepEqual(W.LEVELS.map(l => W.drillPoints(200, l.id)), [50, 125, 250, 850]);
   assert.equal(W.drillPoints(1300, 'hard'), 0);
-  assert.ok(W.drillPoints(200, 'hard') < W.points(200, 1, 1));
+  assert.equal(W.drillPoints(3700, 'extreme'), 0);
+  for (const l of W.LEVELS) assert.ok(W.drillPoints(200, l.id) < W.points(200, 1, 1));
 });
 
-test('1V1: the shorter time wins, and what the other side wrote is checked', () => {
-  const D = globalThis.MatrixDuel, solved = ms => ({ ms, gaveUp: false, left: false });
-  assert.equal(D.compare(solved(1000), solved(1001)), 1);
-  assert.equal(D.compare(solved(1001), solved(1000)), -1);
-  assert.equal(D.compare(solved(1000), solved(1000)), 0);
-  assert.equal(D.compare(solved(9e6), { ms: 5, gaveUp: true, left: false }), 1);
-  assert.equal(D.compare({ ms: 5, gaveUp: true, left: false }, { ms: 0, gaveUp: false, left: true }), 0);
-  assert.deepEqual(D.result('{"ms":-5,"gaveUp":"<b>","x":1}'), { ms: 0, gaveUp: false, left: false });
-  for (const bad of ['', 'null', '{', '7<', undefined]) assert.equal(D.result(bad), null);
-  assert.deepEqual(D.game('{"mode":"paper","kind":"reduce","seed":"s","x":1}'), { mode: 'paper', kind: 'reduce', seed: 's' });
-  for (const bad of ['', '{"mode":"x","kind":"reduce","seed":"s"}', '{"mode":"paper","kind":"invert","seed":"s"}', '{"mode":"paper","kind":"reduce"}']) assert.equal(D.game(bad), null);
+// A battle of `keys`, the host first. p: what each of them says, over what a new player says.
+const battle = (keys, p, { set = 'paper/easy/reduce', wait = [], at = 0 } = {}) => ({ id: 'x', at, born: 0, data: { host: keys[0], players: keys, names: keys, wait, set,
+  p: Object.fromEntries(Object.entries(p).map(([k, e]) => [k, { on: true, look: '', ready: set, ms: 0, end: '', ...e }])) } });
+const solved = ms => ({ ms, end: 'solved' }), gone = { on: false, ready: '' };
+
+test('a battle starts when everyone answered and is ready for the same settings', () => {
+  const { state } = globalThis.MatrixBattles, begun = (...a) => state(battle(...a), 'a', 0).started;
+  assert.equal(begun(['a', 'b'], { a: {}, b: {} }), true);
+  assert.equal(begun(['a', 'b', 'c'], { a: {}, b: {}, c: gone }), true);
+  assert.equal(begun(['a', 'b'], { a: {}, b: { ready: '' } }), false);
+  assert.equal(begun(['a', 'b'], { a: {}, b: { ready: 'paper/hard/reduce' } }), false);
+  assert.equal(begun(['a', 'b', 'c'], { a: {}, b: {} }, { wait: ['c'] }), false);
+  assert.equal(begun(['a', 'b'], { a: {}, b: gone }), false);
+  assert.equal(begun(['a', 'b'], { a: {}, b: {} }, { set: 'paper/easy/multiply' }), false);
+  const off = state(battle(['a', 'b', 'c'], { a: gone, b: {}, c: {} }), 'b', 0);
+  assert.deepEqual([off.started, off.off], [false, true]);
+});
+
+test('the shortest time wins a battle, and whoever does not finish in time loses', () => {
+  const { state } = globalThis.MatrixBattles, see = (p, o, now = 0) => { const s = state(battle(Object.keys(p), p, o), 'a', now); return [s.over, s.winner, s.players.map(x => x.place)]; };
+  assert.deepEqual(see({ a: solved(900), b: solved(800), c: { end: 'gaveUp' } }), [true, 'b', [2, 1, 0]]);
+  assert.deepEqual(see({ a: solved(800), b: solved(800), c: solved(900) }), [true, '', [1, 1, 3]]);
+  assert.deepEqual(see({ a: { end: 'gaveUp' }, b: { end: 'left' } }), [true, '', [0, 0]]);
+  const min = 60e3, p = { a: solved(800), b: {} };
+  assert.deepEqual(see(p, { at: min }, 6 * min), [false, '', [1, 0]]);
+  assert.deepEqual(see(p, { at: min }, 6 * min + 1), [true, 'a', [1, 0]]);
+  assert.deepEqual(see(p, { at: min, set: 'paper/extreme/reduce' }, 60 * min), [false, '', [1, 0]]);
+  assert.equal(see({ a: { end: 'gaveUp' }, b: {} }, {}, 1e9)[0], false);
+});
+
+test('what other players wrote in a battle cannot break it', () => {
+  const { state } = globalThis.MatrixBattles;
+  const s = state(battle(['a', 'constructor', 'b'], { a: solved(5), b: { ms: -7, end: '<b>', look: 'x'.repeat(500) } }), 'a', 0), [, odd, b] = s.players;
+  assert.deepEqual([odd.state, odd.result, b.result, b.look.length], ['out', null, { ms: 0, end: 'left' }, 90]);
+  for (const set of ['', 'x', '<b>/easy/reduce', 'paper/constructor/reduce']) assert.equal(state(battle(['a', 'b'], { a: solved(5), b: {} }, { set }), 'a', 1e9).started, false);
+});
+
+test('swords and crowns open by wins, and cannot be bought', () => {
+  const prizes = W.ITEMS.filter(x => x.wins), rich = { ...W.EMPTY, points: 1e6, wins: 4 };
+  assert.ok(prizes.length >= 10 && prizes.every((x, i) => !i || x.wins > prizes[i - 1].wins));
+  for (const x of prizes) assert.equal(W.owns(rich, x), x.wins <= 4);
+  assert.equal((W.buy(rich, 'legend-sword') || rich).points, 1e6);
 });
 
 test('every lesson renders, and has one right answer that is not always first', () => {
@@ -240,7 +274,7 @@ test('the avatar grows on the days that give prizes, and every part in the shop 
   for (const kind of V.PARTS) {
     const goods = W.ITEMS.filter(x => x.kind === kind);
     assert.ok(goods.some(x => x.id === W.EMPTY[kind] && x.price === 0));
-    assert.deepEqual(goods.filter(x => x.price || kind === 'color').map(x => x.id).sort(), Object.keys(V.DRAWN[kind]).sort());
+    assert.deepEqual(goods.filter(x => x.price || x.wins || kind === 'color').map(x => x.id).sort(), Object.keys(V.DRAWN[kind]).sort());
     const pictures = goods.map(x => V.draw({ ...W.EMPTY, streak: 12, [kind]: x.id }, { mood: 'happy' }));
     assert.equal(new Set(pictures).size, goods.length);
     for (const svg of pictures) assert.doesNotMatch(svg, /undefined|NaN|\[object/);
@@ -250,18 +284,25 @@ test('the avatar grows on the days that give prizes, and every part in the shop 
 });
 
 test('an avatar that comes from another player is only looked up, never copied into the page', () => {
-  const V = globalThis.MatrixAvatar, D = globalThis.MatrixDuel, look = { ...W.EMPTY, streak: 45, hat: 'wizard', hold: 'wand' };
+  const V = globalThis.MatrixAvatar, look = { ...W.EMPTY, streak: 45, hat: 'wizard', hold: 'wand' };
   assert.equal(V.draw(V.unpack(V.pack(look))), V.draw(look));
   const plain = V.draw(V.unpack('5,blue,,,,'));
   for (const bad of ['5,<b>,<b>,<b>,<b>,<b>', '5,constructor,toString,__proto__,valueOf,constructor']) assert.equal(V.draw(V.unpack(bad)), plain);
   for (const bad of ['', null, '<b>,x', 'Infinity', '-3']) assert.doesNotMatch(V.draw(V.unpack(bad)), /<b>|undefined|NaN|Infinity/);
-  // It has to fit in the 200 characters that firestore.rules allows.
+  // firestore.rules allows 90 characters.
   const longest = Object.fromEntries(V.PARTS.map(k => [k, W.ITEMS.filter(x => x.kind === k).map(x => x.id).sort((a, b) => b.length - a.length)[0]]));
-  const text = V.pack({ streak: 9999, ...longest });
-  assert.ok(text.length <= 90);
-  assert.ok(JSON.stringify({ mode: 'computer', kind: 'homogeneous', seed: `duel-${'0'.repeat(24)}-${Date.now().toString(36)}`, look: text }).length <= 200);
-  assert.ok(JSON.stringify({ ms: 21600000, gaveUp: false, left: false, look: text }).length <= 200);
-  assert.equal(D.look(JSON.stringify({ look: text })), text);
-  assert.equal(D.result(JSON.stringify({ look: text })), null);
-  for (const bad of ['', '{', '{"look":5}', 'null']) assert.equal(D.look(bad), '');
+  assert.ok(V.pack({ streak: 9999, ...longest }).length <= 90);
+});
+
+test('extreme matrices are big, but can be done by hand', () => {
+  for (let i = 0; i < 200; i++) for (const p of P.drill(`e${i}`, 'all', 'extreme')) {
+    if (p.type === 'multiply') { assert.ok(p.a.length >= 4 && p.b.length >= 4 && p.b[0].length >= 4); continue; }
+    const n = p.unknowns || p.matrix.length;
+    assert.equal(n, p.type === 'invert' ? 4 : 6);
+    assert.ok(p.matrix.flat().every(x => Math.abs(x) <= 9));
+    let A = M.toF(p.type === 'invert' ? M.augment(p.matrix) : p.matrix);
+    const { ops } = M.rref(A, n);
+    for (const op of ops) { A = M.rowOp(A, op); assert.ok(A.flat().every(x => Math.abs(x.n) < 100 && x.d <= 6)); }
+    assert.ok(ops.length >= 8, `${p.type} takes ${ops.length}`);
+  }
 });

@@ -170,9 +170,9 @@ input {
 /* Training */
 .choices { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px }
 .choices button { background: var(--cell); border: 2px solid var(--line); min-height: 52px; font-weight: 600; line-height: 1.2; padding: 6px }
-.choices button:nth-child(5) { grid-column: 1 / -1 }
+.choices:not(.levels) button:nth-child(5) { grid-column: 1 / -1 }
 .choices [aria-pressed=true] { background: var(--fill); border-color: var(--fill); color: var(--onfill) }
-.levels { grid-template-columns: repeat(3, minmax(0, 1fr)) }
+.levels { grid-template-columns: repeat(auto-fit, minmax(118px, 1fr)) }
 .levels b, .levels small { display: block }
 .levels b { font: 700 20px/1.2 var(--hand) }
 .levels small { font-size: 14px }
@@ -204,12 +204,44 @@ input {
 .pet span { margin-top: 4px; font-size: 15px; line-height: 1.35; color: var(--soft) }
 .pet .quiet { padding-inline: 0 }
 .stand { width: min(56%, 200px); justify-self: center; padding-top: 6px }
-.versus { display: grid; grid-template-columns: 1fr auto 1fr; align-items: end; gap: 8px; text-align: center }
-.versus .avatar { max-width: 150px; margin: auto }
-.versus b { font: 700 18px/1.2 var(--hand); overflow-wrap: anywhere }
-.versus i { align-self: center; font: 700 24px/1 var(--hand); color: var(--pen) }
+.crowd { display: flex; flex-wrap: wrap; justify-content: center; align-items: end; gap: 14px 8px; text-align: center }
+.crowd > div { flex: 0 1 31%; max-width: 150px; min-width: 0 }
+.crowd.n1 > div, .crowd.n2 > div { flex-basis: 40% }
+.crowd .avatar { max-width: 150px; margin: auto }
+.crowd b { font: 700 18px/1.2 var(--hand); overflow-wrap: anywhere }
+.crowd i { align-self: center; font: 700 24px/1 var(--hand); color: var(--pen) }
+.crowd small { display: block; font-size: 14px; color: var(--soft) }
+.earned { text-align: center; font: 700 26px/1.2 var(--hand); color: var(--ok) }
+.crowd .yes { color: var(--ok); font-weight: 700 }
 
-/* 1V1 */
+/* Friends and the table of winners */
+.chips { display: flex; flex-wrap: wrap; gap: 8px }
+.chips button { display: flex; align-items: center; gap: 6px; max-width: 100%; min-height: 44px; padding: 2px 10px 2px 12px; background: var(--cell); border: 2px solid var(--line); border-radius: 24px }
+.chips .avatar { width: 34px; flex: none }
+.chips bdi, .people bdi { overflow: hidden; text-overflow: ellipsis }
+.chips [aria-pressed=true] { background: var(--fill); border-color: var(--fill); color: var(--onfill) }
+.people { display: grid; gap: 8px }
+.people > * { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 76px; padding: 8px 14px; text-align: start; background: var(--cell); border: 1px solid var(--line); border-radius: 10px }
+.people > button { border: 2px solid var(--line) }
+.people > button:hover { background: var(--from) }
+.people .avatar { width: 58px; flex: none }
+.people span { min-width: 0; display: grid }
+.people b { font: 700 20px/1.25 var(--hand) }
+.people small { font-size: 15px; color: var(--soft) }
+.people i { min-width: 24px; text-align: center; font: 700 28px/1 var(--hand); color: var(--pen) }
+.people .me { border: 2px solid var(--pen) }
+.ask { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px }
+.ask p { flex: 1 1 160px }
+.duo { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; text-align: center; margin: 6px 0 12px }
+.duo span > b { display: block; font: 700 44px/1 var(--hand); color: var(--pen) }
+.duo i { font: 700 34px/1 var(--hand) }
+.games .two { display: grid; grid-template-columns: auto auto; gap: 2px 8px; align-items: center; justify-items: end; max-width: 150px }
+.games .two small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 84px }
+.games .two b { font-size: 18px }
+.panel > summary { cursor: pointer; font-weight: 700; min-height: 32px }
+.panel[open] > summary { margin-bottom: 8px }
+
+/* Battles */
 .notice { position: sticky; top: 0; z-index: 2; display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 6px 10px; padding: 8px 16px; background: var(--sign); color: #14213f }
 .notice .line { background: none; border-color: #14213f; color: #14213f }
 .notice .main { background: #14213f; color: #fff }
@@ -324,10 +356,32 @@ input {
   .acts .line { padding-inline: 10px }
 }
 
+/* The big matrices of the extreme level. --n: the number of columns, --w: the width of one. */
+.mx.huge { --w: 40px; gap: 3px; padding-inline: 10px }
+.flow .mx.huge { --w: 36px }
+.past .mx.huge { --w: 28px }
+.mx.huge > :not(.bar) { min-width: var(--w); padding: 0 1px; font-size: 18px }
+.board .mx.huge input { width: var(--w); font-size: 17px }
+.mx.huge .long { font-size: 13px }
+.past .mx.huge > :not(.bar) { font-size: 14px }
+.past .mx.huge .long { font-size: 11px }
+@media (max-width: 480px) {
+  .mx.huge, .flow .mx.huge { --w: min(40px, calc((100vw - 100px) / var(--n))); gap: 2px; padding-inline: 8px }
+  .mx.huge > :not(.bar), .board .mx.huge input { font-size: clamp(14px, 4.4vw, 18px) }
+  .mx.huge .long { font-size: clamp(10px, 3vw, 13px); letter-spacing: -.4px }
+  .past .mx.huge { --w: 26px }
+  .board .new input { width: min(76px, calc((100vw - 106px) / var(--n))); font-size: clamp(17px, 5.4vw, 21px) }
+  .pick.many { grid-template-columns: 1fr; gap: 2px }
+  .pick.many > div { gap: 4px }
+  .pick.many button { padding: 0; min-width: 0 }
+  .pick.many input { flex: 0 0 60px }
+}
+
 @media (max-width: 350px) {
   header { padding-inline: 10px; gap: 4px }
   .logo, #help-open { font-size: 14px; padding-inline: 0 }
   .wallet { font-size: 13px; padding-inline: 6px }
+  .racks { display: grid; grid-template-columns: repeat(3, 1fr) }
 }
 
 /* Results */
@@ -335,9 +389,10 @@ input {
 .total > b { display: block; font: 700 clamp(64px, 22vw, 112px)/1.05 var(--hand); direction: ltr; color: var(--pen) }
 .shop .total > b { font-size: clamp(44px, 15vw, 84px) }
 .splits { background: var(--cell); border: 1px solid var(--line); border-radius: 10px; padding: 4px 14px }
-.splits li { display: grid; grid-template-columns: 20px 1fr auto; gap: 12px; align-items: center; padding: 10px 0 }
+.splits li { display: grid; grid-template-columns: 20px minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 10px 0 }
+.splits span { overflow-wrap: anywhere }
 .splits li + li { border-top: 1px solid var(--line) }
-.splits i { width: 20px; height: 20px; border-radius: 4px }
+.splits i { width: 20px; height: 20px; border-radius: 4px; text-align: center; font: 700 15px/20px var(--hand); color: #fff }
 .splits .q0 { background: var(--ok) } .splits .q1 { background: var(--sign) } .splits .q2 { background: var(--bad) }
 .splits small { display: block; font-size: 14px; color: var(--soft) }
 .splits b { font: 700 21px/1 var(--hand); direction: ltr }

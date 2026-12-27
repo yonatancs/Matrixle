@@ -22,9 +22,66 @@ service cloud.firestore {
         && request.resource.data.name is string && request.resource.data.name.size() <= 20;
     }
 
-    // 1V1: one record per host. Only the two players see it, and the guest can only answer.
+    function short(text, most) { return text is string && text.size() <= most; }
+
+    // Battles: one record each, seen only by its players. The host may change the settings and
+    // drop players who did not answer. Everyone else changes only what they say themselves, and
+    // nobody can change a result once it is there.
+    match /battles/{id} {
+      function entry(e) {
+        return e.keys().hasOnly(['on', 'look', 'ready', 'ms', 'end']) && e.on is bool && short(e.look, 90) && short(e.ready, 40) && e.ms is int && e.ms >= 0 && short(e.end, 10);
+      }
+      function valid(d) {
+        return d.keys().hasOnly(['host', 'players', 'names', 'wait', 'set', 'p']) && short(d.set, 40)
+          && d.players is list && d.players.size() >= 1 && d.players.size() <= 6 && d.players[0] == d.host && d.players.join('').size() <= 240
+          && d.names is list && d.names.size() == d.players.size() && d.names.join('').size() <= 120
+          && d.wait is list && d.wait.size() <= 6 && d.players.hasAll(d.wait)
+          && d.p is map && d.p.keys().hasOnly(d.players) && me() in d.p && entry(d.p[me()]);
+      }
+      allow get: if player() && me() in resource.data.players;
+      allow list: if player() && (me() in resource.data.players || me() in resource.data.wait);
+      allow create: if player() && valid(request.resource.data) && request.resource.data.host == me() && request.resource.data.p.size() == 1;
+      allow update: if player() && me() in resource.data.players && valid(request.resource.data)
+        && request.resource.data.host == resource.data.host
+        && request.resource.data.p.diff(resource.data.p).affectedKeys().hasOnly([me()])
+        && (!(me() in resource.data.p) || resource.data.p[me()].end == '' || request.resource.data.p[me()] == resource.data.p[me()])
+        && (me() == resource.data.host || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['p', 'wait'])
+          && request.resource.data.wait == resource.data.wait.removeAll([me()])));
+    }
+
+    // Friends: one record for each two players. One asks, and only the other one can agree.
+    // Both can end it.
+    function pair(key) { return me() < key ? me() + '_' + key : key + '_' + me(); }
+    match /friends/{id} {
+      allow get: if player() && (resource == null ? me() in id.split('_') : me() in resource.data.players);
+      allow list: if player() && me() in resource.data.players;
+      allow create: if player() && request.resource.data.keys().hasOnly(['players', 'names', 'from', 'yes'])
+        && request.resource.data.from == me() && request.resource.data.yes == false
+        && request.resource.data.players is list && request.resource.data.players.size() == 2 && me() in request.resource.data.players
+        && id == request.resource.data.players[0] + '_' + request.resource.data.players[1]
+        && request.resource.data.players[0] < request.resource.data.players[1] && id.size() == 81
+        && request.resource.data.names is list && request.resource.data.names.size() == 2 && request.resource.data.names.join('').size() <= 40;
+      allow update: if player() && me() in resource.data.players && resource.data.from != me()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['yes']) && request.resource.data.yes == true;
+      allow delete: if player() && me() in resource.data.players;
+    }
+
+    // The card a player shows to friends. The search for the table of winners finds at most five
+    // cards, of players who have won. Wins go up one at a time.
+    match /cards/{key} {
+      function valid(d) {
+        return d.keys().hasOnly(['name', 'look', 'points', 'streak', 'until', 'longest', 'wins', 'fights']) && short(d.name, 20) && short(d.look, 90)
+          && d.points is int && d.streak is int && d.until is int && d.longest is int && d.wins is int && d.fights is int && d.wins >= 0 && d.wins <= d.fights;
+      }
+      allow get: if player() && (key == me() || get(/databases/$(database)/documents/friends/$(pair(key))).data.yes == true);
+      allow list: if player() && resource.data.wins > 0 && request.query.limit <= 5;
+      allow create: if player() && key == me() && valid(request.resource.data) && request.resource.data.wins <= 1;
+      allow update: if player() && key == me() && valid(request.resource.data)
+        && request.resource.data.wins >= resource.data.wins && request.resource.data.wins <= resource.data.wins + 1;
+    }
+
+    // 1V1 as it was before battles. Can go once no open page uses it.
     match /duels/{key} {
-      function short(text, most) { return text is string && text.size() <= most; }
       function valid(d) {
         return d.keys().hasOnly(['id', 'name', 'guest', 'state', 'game', 'hostResult', 'guestResult'])
           && short(d.id, 40) && short(d.name, 20) && short(d.guest, 40) && short(d.state, 12)
