@@ -108,12 +108,11 @@ globalThis.MatrixRewards = (() => {
     return s;
   };
 
-  // Points for these usernames, each gift once, so they can be spent like any others: first up to
-  // 67,000 and then 100,000 more. gifted counts the gifts received; it was true after the first.
+  // These usernames are brought up to a million points, once, so they can be spent like any others.
+  // gifted is the number of the last gift received. The first two were smaller.
   const ADMINS = ['admin1', 'admin2'];
   const gift = (s, name) => {
-    const had = Number(s.gifted || 0);
-    return !ADMINS.includes(name.toLowerCase()) || had >= 2 ? s : { ...s, points: (had ? s.points : Math.max(s.points, 67000)) + 100000, gifted: 2 };
+    return !ADMINS.includes(name.toLowerCase()) || Number(s.gifted || 0) >= 3 ? s : { ...s, points: Math.max(s.points, 1e6), gifted: 3 };
   };
 
   // The streak as it stands today: a missed day is forgiven while there is a freeze for it.

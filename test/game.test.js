@@ -144,15 +144,15 @@ test('changes made on two devices are joined', () => {
   assert.equal(W.merge(undefined, phone, base), phone);
 });
 
-test('admin accounts are given each gift once', () => {
+test('admin accounts are brought up to a million points, once', () => {
   const s = { ...W.EMPTY, points: 300 };
-  for (const name of ['admin1', 'admin2', 'Admin1']) assert.equal(W.gift(s, name).points, 167000);
+  for (const name of ['admin1', 'admin2', 'Admin1']) assert.equal(W.gift(s, name).points, 1e6);
   for (const name of ['admin', 'admin3', 'admin11', 'dana', 'constructor']) assert.equal(W.gift(s, name), s);
-  // An account that had the first gift, and spent some of it, gets 100,000 more.
-  const second = W.gift({ ...s, points: 17000, gifted: true }, 'admin1');
-  assert.equal(second.points, 117000);
-  assert.equal(W.gift(second, 'admin1'), second);
-  assert.equal(W.gift({ ...s, points: 70000 }, 'admin2').points, 170000);
+  // Accounts that had one or both of the earlier gifts get it too. What is spent later stays spent.
+  for (const gifted of [true, 2]) assert.equal(W.gift({ ...s, points: 17000, gifted }, 'admin1').points, 1e6);
+  const spent = { ...W.gift(s, 'admin1'), points: 40 };
+  assert.equal(W.gift(spent, 'admin1'), spent);
+  assert.equal(W.gift({ ...s, points: 1200000, gifted: 2 }, 'admin2').points, 1200000);
 });
 
 test('the shop charges once and refuses what cannot be paid', () => {
