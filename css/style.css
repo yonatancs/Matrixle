@@ -1,0 +1,169 @@
+/* A squared maths notebook: blue rules, pen-blue ink, a red margin line, teacher's marks. */
+:root {
+  color-scheme: light dark;
+  --paper: light-dark(#fdfefe, #0f1a33);
+  --rule: light-dark(#cfe2f5, #1b2b50);
+  --margin: light-dark(#f08a8a, #a34a57);
+  --ink: light-dark(#14213f, #eaf0ff);
+  --soft: light-dark(#4d5b7c, #a9b7da);
+  --pen: light-dark(#1f45b5, #9db8ff);
+  --fill: light-dark(#1f45b5, #3d66e0);
+  --cell: light-dark(#ffffff, #16244a);
+  --line: light-dark(#9db3d6, #41568c);
+  --ok: light-dark(#1f8a50, #2b9a5e);
+  --sign: #ffd23c;
+  --bad: light-dark(#c9263a, #d5445a);
+  --hand: 'Playpen Sans Hebrew', 'Comic Sans MS', cursive;
+}
+:root[data-theme=light] { color-scheme: light }
+:root[data-theme=dark] { color-scheme: dark }
+
+* { box-sizing: border-box; min-width: 0 }
+[hidden] { display: none !important }
+html, body { min-height: 100% }
+body {
+  margin: 0; color: var(--ink); font: 17px/1.5 Assistant, Arial, sans-serif; overflow-x: clip;
+  background: linear-gradient(var(--rule) 1px, transparent 1px) 0 0 / 28px 28px,
+              linear-gradient(90deg, var(--rule) 1px, transparent 1px) 0 0 / 28px 28px, var(--paper);
+}
+@media (min-width: 860px) {
+  body::before { content: ''; position: fixed; inset-block: 0; right: 112px; width: 2px; background: var(--margin) }
+}
+h1, h2, p, ol, ul, dl, dd { margin: 0; padding: 0 }
+ol, ul { list-style: none }
+h2:focus { outline: 0; box-shadow: none }
+h2 { font: 700 28px/1.15 var(--hand) }
+
+button, input { font: inherit; color: inherit }
+button { min-height: 44px; border: 0; background: none; cursor: pointer; border-radius: 8px; touch-action: manipulation }
+button:disabled { cursor: default; opacity: .45 }
+:focus-visible { outline: 3px solid var(--sign); outline-offset: 2px; box-shadow: 0 0 0 2px var(--ink) }
+.main { background: var(--fill); color: #fff; font-weight: 700; padding: 8px 24px }
+.main:hover:enabled { filter: brightness(1.12) }
+.line { background: var(--cell); border: 2px solid var(--pen); color: var(--pen); font-weight: 700; padding: 6px 18px }
+.quiet { color: var(--pen); font-weight: 600; padding: 6px 8px; text-decoration: underline; text-underline-offset: 4px }
+
+header {
+  display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 8px;
+  max-width: 720px; margin: auto; padding: 8px 16px;
+}
+.logo { justify-self: start; font: 700 19px/1 var(--hand); color: var(--pen); direction: ltr; padding: 0; white-space: nowrap }
+#clock { grid-column: 2; font: 700 26px/1 var(--hand); font-variant-numeric: tabular-nums; direction: ltr }
+#help-open { grid-column: 3; justify-self: end; white-space: nowrap }
+
+main { max-width: 592px; margin: auto; padding: 8px 16px 56px; display: grid; gap: 20px }
+
+/* Matrices: always left to right, in square brackets */
+.mx { position: relative; display: inline-grid; direction: ltr; gap: 4px; padding: 6px 14px; width: fit-content; max-width: 100% }
+.mx::before, .mx::after { content: ''; position: absolute; inset-block: 0; width: 9px; border: 3px solid var(--ink) }
+.mx::before { left: 0; border-right: 0 }
+.mx::after { right: 0; border-left: 0 }
+.mx > * {
+  display: grid; place-items: center; min-width: 44px; height: 44px; padding: 0 4px;
+  font: 500 21px/1 var(--hand); background: var(--cell); border: 1px solid var(--line); border-radius: 4px; white-space: nowrap;
+}
+.mx .long { font-size: 15px }
+
+/* Home */
+.home { justify-items: center; text-align: center; padding-top: clamp(12px, 4vh, 48px) }
+.hero { width: min(100%, 500px); grid-template-columns: repeat(4, minmax(0, 1fr)); gap: clamp(5px, 1.6vw, 10px); padding: clamp(10px, 3vw, 18px) clamp(18px, 6vw, 34px) }
+.hero::before, .hero::after { width: clamp(14px, 4vw, 24px); border-width: clamp(5px, 1.4vw, 8px) }
+.hero > * { height: auto; aspect-ratio: 1; min-width: 0; font-weight: 700; font-size: clamp(34px, 11vw, 62px); border: 2px solid var(--line); border-radius: 6px }
+.hero .g { background: var(--ok); border-color: var(--ok); color: #fff }
+.hero .y { background: var(--sign); border-color: var(--sign); color: #14213f }
+.hero .b { background: var(--fill); border-color: var(--fill); color: #fff }
+.home .day { font: 700 21px/1.3 var(--hand) }
+.home .what { max-width: 26em; margin-top: 4px; background: var(--paper) }
+button.play { font-size: 24px; min-width: 220px; min-height: 60px }
+.note { color: var(--soft); font-size: 15px }
+.stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); width: 100%; background: var(--cell); border: 1px solid var(--line); border-radius: 8px; padding: 12px 4px; text-align: center }
+.stats b { display: block; font: 700 25px/1.2 var(--hand); direction: ltr }
+.stats span { font-size: 14px; color: var(--soft) }
+
+/* Play */
+.steps { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px }
+.steps li { border-top: 5px solid var(--line); padding-top: 4px; font-size: 14px; line-height: 1.25; color: var(--soft) }
+.steps .now { border-color: var(--pen); color: var(--ink); font-weight: 700 }
+.steps .q0 { border-color: var(--ok) } .steps .q1 { border-color: var(--sign) } .steps .q2 { border-color: var(--bad) }
+.task p { margin-top: 6px; background: var(--paper) }
+.board { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 12px; direction: ltr; font: 700 24px/1 var(--hand) }
+.board .new { flex-basis: 100%; display: flex; justify-content: center; align-items: center; gap: 10px }
+
+.rows { display: grid; grid-template-columns: auto auto; align-items: center; gap: 6px }
+.rows .names { display: grid; gap: 4px }
+.rows .names button { height: 44px; padding: 0 10px; font: 700 17px/1 var(--hand); color: var(--pen) }
+.mx .to { border: 2px solid var(--pen) }
+.mx .from { background: light-dark(#fff3c4, #4a4322) }
+.mx .zero { color: var(--soft); border-style: dashed; margin-left: 8px }
+.mx .done { background: var(--ok); border-color: var(--ok); color: #fff }
+
+.panel { display: grid; gap: 12px; background: var(--cell); border: 1px solid var(--line); border-radius: 10px; padding: 12px }
+.tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; border-bottom: 2px solid var(--line) }
+.tabs button { border-radius: 6px 6px 0 0; padding: 4px; line-height: 1.2 }
+.tabs [aria-pressed=true] { background: var(--fill); color: #fff; font-weight: 700 }
+.pick { display: grid; grid-template-columns: 6.6em 1fr; align-items: center; gap: 8px }
+.pick > div { display: flex; gap: 6px; direction: ltr }
+.pick button { flex: 1; max-width: 72px; border: 1px solid var(--line); font: 700 17px/1 var(--hand) }
+.pick [aria-pressed=true] { background: var(--fill); border-color: var(--fill); color: #fff }
+input {
+  width: 100%; height: 44px; text-align: center; direction: ltr; font: 500 20px/1 var(--hand);
+  color: var(--ink); background: var(--cell); border: 2px solid var(--line); border-radius: 6px; padding: 0 2px;
+}
+.pick input { max-width: 120px }
+.acts { display: flex; flex-wrap: wrap; gap: 10px; align-items: center }
+.acts .main { flex: 1 1 200px }
+.acts .main bdi { font-family: var(--hand) }
+
+.mx input { width: clamp(56px, 19vw, 76px); height: 50px; border-width: 2px; font-size: 21px }
+.ok, .mx input.ok { background: var(--ok); border-color: var(--ok); color: #fff }
+.sign, .mx input.sign { background: var(--sign); border-color: var(--sign); color: #14213f }
+.bad, .mx input.bad { background: var(--bad); border-color: var(--bad); color: #fff }
+.free { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; direction: ltr }
+.free button { border: 2px solid var(--pen); font: 700 22px/1 var(--hand); min-height: 52px }
+.free .bad { border-color: var(--bad) }
+
+.say { min-height: 1.5em; font-weight: 700; text-align: center }
+.say.err { color: light-dark(#b01c30, #ff93a2) }
+.solved { display: grid; justify-items: center; gap: 12px; text-align: center }
+.solved strong { font: 700 26px/1.2 var(--hand) }
+.foot { display: flex; justify-content: center }
+.foot .quiet { color: var(--soft) }
+
+.pad { position: sticky; bottom: 0; z-index: 1; margin-inline: -16px; padding: 6px 16px calc(6px + env(safe-area-inset-bottom, 0px)); background: var(--paper); border-top: 1px solid var(--line); display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; direction: ltr }
+.pad button { background: var(--cell); border: 1px solid var(--line); font: 700 20px/1 var(--hand); min-height: 48px; padding: 0 }
+.pad button:active { background: var(--sign); color: #14213f }
+@media (hover: hover) and (pointer: fine) { .pad { display: none } }
+
+@media (max-width: 480px) {
+  main.play { gap: 10px }
+  .play h2 { font-size: 24px }
+  .play .say:empty { display: none }
+  .panel { gap: 8px; padding: 8px 10px }
+  .tabs button { font-size: 15px }
+  .acts .main { flex-basis: 150px; padding-inline: 10px }
+  .acts .line { padding-inline: 10px }
+}
+
+/* Results */
+.total { text-align: center }
+.total b { display: block; font: 700 clamp(64px, 22vw, 112px)/1.05 var(--hand); direction: ltr; color: var(--pen) }
+.splits { background: var(--cell); border: 1px solid var(--line); border-radius: 10px; padding: 4px 14px }
+.splits li { display: grid; grid-template-columns: 20px 1fr auto; gap: 12px; align-items: center; padding: 10px 0 }
+.splits li + li { border-top: 1px solid var(--line) }
+.splits i { width: 20px; height: 20px; border-radius: 4px }
+.splits .q0 { background: var(--ok) } .splits .q1 { background: var(--sign) } .splits .q2 { background: var(--bad) }
+.splits small { display: block; font-size: 14px; color: var(--soft) }
+.splits b { font: 700 21px/1 var(--hand); direction: ltr }
+.ends { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px }
+.ends > :only-child { grid-column: 1 / -1 }
+
+dialog { max-width: 520px; width: calc(100% - 32px); max-height: calc(100% - 32px); border: 2px solid var(--pen); border-radius: 12px; background: var(--paper); color: var(--ink); padding: 20px }
+dialog[open] { display: grid; gap: 12px }
+dialog::backdrop { background: #0a1228a0 }
+dt { font-weight: 700; margin-top: 8px }
+.key { display: grid; gap: 6px }
+.key i { display: inline-grid; place-items: center; width: 40px; height: 34px; border-radius: 4px; font: 500 18px/1 var(--hand); margin-inline-end: 8px }
+@media (prefers-reduced-motion: no-preference) {
+  .mx .done, .mx input.ok, .mx input.sign, .mx input.bad { animation: flip .35s }
+  @keyframes flip { from { transform: scaleY(0) } }
+}
