@@ -84,7 +84,6 @@ main { max-width: 592px; margin: auto; padding: 8px 16px 56px; display: grid; ga
 .hero .y { background: var(--sign); border-color: var(--sign); color: #14213f }
 .hero .b { background: var(--fill); border-color: var(--fill); color: var(--onfill) }
 .home .day { font: 700 21px/1.3 var(--hand) }
-.home .ends { width: min(100%, 360px) }
 .home .what { max-width: 26em; margin-top: 4px; background: var(--paper) }
 button.play { font-size: 24px; min-width: 220px; min-height: 60px }
 .note { color: var(--soft); font-size: 15px }
@@ -194,6 +193,28 @@ input {
 .tabs.two { grid-template-columns: 1fr 1fr }
 .who { display: grid; justify-items: center; gap: 2px; background: var(--paper) }
 
+/* The parts of the site. On the home page: battles with what belongs to them, and three smaller ones. */
+.icon { display: block; width: 28px; height: 28px; flex: none; overflow: visible; filter: drop-shadow(1px 0 #fff) drop-shadow(-1px 0 #fff) drop-shadow(0 1px #fff) drop-shadow(0 -1px #fff) }
+.total > .icon { width: 64px; height: 64px; margin: 0 auto 8px }
+.part { display: flex; align-items: center; gap: 10px; font-weight: 700 }
+.part.line { justify-content: center }
+.parts { display: grid; gap: 12px; width: min(100%, 420px) }
+.arena { background: var(--cell); border: 2px solid var(--pen); border-radius: 14px; overflow: hidden }
+.arena .part { width: 100%; padding: 10px 16px; border-radius: 0; text-align: start }
+.arena > .part { gap: 16px; background: var(--from) }
+.arena > .part .icon { width: 64px; height: 64px }
+.arena span > b { display: block; font: 700 24px/1.2 var(--hand) }
+.arena small { display: block; margin-top: 2px; font-size: 15px; font-weight: 400; line-height: 1.3; text-wrap: balance }
+.arena > div { display: grid; grid-template-columns: 1fr 1fr; border-top: 2px solid var(--pen) }
+.arena > div .part { min-height: 60px }
+.arena > div .part + .part { border-inline-start: 1px solid var(--line) }
+.arena > div .icon { width: 36px; height: 36px }
+.solo { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px }
+.solo .part { flex-direction: column; justify-content: center; gap: 6px; padding: 12px 6px 8px; background: var(--cell); border: 1px solid var(--line); border-radius: 14px }
+.solo .icon { width: 44px; height: 44px }
+.arena .part:focus-visible { outline-offset: -4px; box-shadow: none }
+@media (hover: hover) { .parts .part:hover .icon { transform: scale(1.1) rotate(-4deg) } .solo .part:hover { border-color: var(--pen) } }
+
 /* The avatar, cut out like a sticker so that it stands out on every design */
 .avatar { display: block; width: 100%; height: auto; overflow: visible; filter: drop-shadow(1.5px 0 #fff) drop-shadow(-1.5px 0 #fff) drop-shadow(0 1.5px #fff) drop-shadow(0 -1.5px #fff) drop-shadow(0 2px 2px #14213f40) }
 .avatar text { font: 700 18px Assistant, Arial, sans-serif; direction: ltr }
@@ -245,7 +266,7 @@ input {
 .notice { position: sticky; top: 0; z-index: 2; display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 6px 10px; padding: 8px 16px; background: var(--sign); color: #14213f }
 .notice .line { background: none; border-color: #14213f; color: #14213f }
 .notice .main { background: #14213f; color: #fff }
-.duel .play { justify-self: center }
+.duel .play, #to-account.play { justify-self: center }
 .wait { display: flex; justify-content: center; gap: 10px }
 .wait i { width: 14px; height: 14px; border-radius: 3px; background: var(--fill) }
 

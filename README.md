@@ -46,6 +46,7 @@ A forgotten password cannot be recovered.
 - `js/puzzles.js`: generates puzzles from a seed, at four levels. The daily seed is the player's local date, so no server is needed. Changing a generator can change the puzzles of every day; a test guards against that.
 - `js/rewards.js`: points, streaks, streak rewards, training pay, shop items and prices.
 - `js/avatar.js`: draws the streak avatar as SVG, with everything it can wear. Each drawing has the id of its item in `js/rewards.js`; a test checks that none is missing.
+- `js/icons.js`: the pictures beside the names of the site's parts.
 - `js/account.js`: sign-up, sign-in and the saved record of a player, over the Firebase REST API.
 - `js/cloud.js`: reading, searching and changing the Firestore records that players share.
 - `js/battles.js`: 1V1 battles, one record per battle, which stays as the history. Players ask the server every few seconds; there is no push.

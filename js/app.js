@@ -1,5 +1,5 @@
 {
-  const M = globalThis.MatrixMath, P = globalThis.MatrixPuzzles, W = globalThis.MatrixRewards, A = globalThis.MatrixAccount, C = globalThis.MatrixCloud, B = globalThis.MatrixBattles, F = globalThis.MatrixFriends, V = globalThis.MatrixAvatar;
+  const M = globalThis.MatrixMath, P = globalThis.MatrixPuzzles, W = globalThis.MatrixRewards, A = globalThis.MatrixAccount, C = globalThis.MatrixCloud, B = globalThis.MatrixBattles, I = globalThis.MatrixIcons, F = globalThis.MatrixFriends, V = globalThis.MatrixAvatar;
   const $ = id => document.getElementById(id);
   const app = $('app'), clock = $('clock'), wallet = $('wallet');
 
@@ -654,16 +654,22 @@
   const statsBox = () => (!bank.played ? '' : `<div class="stats">${[[bank.best === null ? '–' : time(bank.best), 'שיא'], [W.alive(bank, today()), 'רצף ימים'], [bank.longest, 'רצף שיא'], [bank.played, 'סיבובים']].map(([v, t]) =>
     `<div><b>${v}</b><span>${t}</span></div>`).join('')}</div>`);
 
+  // The parts of the site, by the id of the button that opens each: its icon and its short name.
+  const PARTS = { 'to-duel': ['battle', 'קרבות 1V1'], 'to-friends': ['friends', 'חברים'], 'to-top': ['top', 'טופ 5'], 'to-hard': ['train', 'אימון'], 'to-learn': ['learn', 'למידה'], 'to-shop': ['shop', 'חנות'] };
+  const part = (id, text = PARTS[id][1], cls = '') => `<button type="button" class="part ${cls}" id="${id}">${I[PARTS[id][0]]}<span>${text}</span></button>`;
+
   const homeView = () => {
     const g = daily(), date = new Intl.DateTimeFormat('he-IL', { weekday: 'long', day: 'numeric', month: 'long' }).format(new Date());
-    const running = g && g.phase !== 'done';
+    const running = g && g.phase !== 'done', fighting = match && live(match.s);
     app.innerHTML = `<h1 class="mx hero" aria-label="Matrixle">${[...'MATRIXLE'].map((c, i) => `<span class="${['b', '', 'g', '', '', 'y', '', 'g'][i]}" aria-hidden="true">${c}</span>`).join('')}</h1>
       <div><p class="day">סיבוב ${today()}, ${date}</p>
       ${bank.played ? '' : '<p class="what">ארבע חידות מטריצות על זמן: דירוג, מערכת הומוגנית, כפל והופכית. מחר יהיו חדשות.</p>'}</div>
       ${petBox()}
       <button type="button" class="main play" id="play">${running ? 'המשך' : g ? 'לתוצאות של היום' : 'Play'}</button>
       ${running && g.phase === 'play' ? '<p class="note">התחלתם כבר היום, והשעון עדיין רץ.</p>' : ''}
-      <div class="ends">${A.available ? `<button type="button" class="line" id="to-duel">${match && live(match.s) ? 'חזרה לקרב' : 'קרבות 1V1'}</button><button type="button" class="line" id="to-friends">חברים</button><button type="button" class="line" id="to-top">טופ 5</button>` : ''}<button type="button" class="line" id="to-hard">תרגילי אימון</button><button type="button" class="line" id="to-learn">למידה</button><button type="button" class="line" id="to-shop">חנות ופרסים</button></div>
+      <nav class="parts" aria-label="עוד במשחק">
+      ${A.available ? `<div class="arena">${part('to-duel', `<b>${fighting ? 'חזרה לקרב' : 'קרבות 1V1'}</b><small>${fighting ? (rest(match.s).length > 1 ? `קרב של ${rest(match.s).length + 1} שחקנים` : `מול ${nicks(rest(match.s))}`) : bank.wins ? `יש לכם ${winsText(bank.wins)}` : 'אותה מטריצה לכולם, והכי מהיר מנצח'}</small>`)}<div>${part('to-friends')}${part('to-top')}</div></div>` : ''}
+      <div class="solo">${part('to-hard')}${part('to-learn')}${part('to-shop')}</div></nav>
       ${statsBox()}${nextPrize()}${accountBox()}`;
     if ($('who')) $('who').textContent = who.name;
     $('play').onclick = () => {
@@ -702,7 +708,7 @@
   const hardView = () => {
     const { kind, level } = bank.drill, best = id => W.drillPoints(0, id);
     const about = { easy: 'מטריצות קטנות: 2 משוואות, הופכית 2×2.', medium: 'כמו בסיבוב היומי: 3 משוואות, הופכית 3×3.', hard: '4 משוואות ב־4 נעלמים, מספרים גדולים, הופכית עם שברים.', extreme: '6 משוואות ב־6 נעלמים, הופכית 4×4. בערך 30 פעולות שורה, ובדרך יש שברים.' };
-    app.innerHTML = `<section class="total"><h2>תרגילי אימון</h2><p>מתאמנים כמה שרוצים, מחוץ לסיבוב היומי. הנקודות נמוכות יותר ולא תלויות ברצף.</p></section>
+    app.innerHTML = `<section class="total">${I.train}<h2>תרגילי אימון</h2><p>מתאמנים כמה שרוצים, מחוץ לסיבוב היומי. הנקודות נמוכות יותר ולא תלויות ברצף.</p></section>
       <section><h3>איזה תרגיל?</h3><div class="choices">${[...P.TYPES, 'all'].map(k => `<button type="button" data-drill="${k}" aria-pressed="${kind === k}">${kindName(k)}</button>`).join('')}</div></section>
       <section><h3>איזו רמה?</h3><div class="choices levels">${W.LEVELS.map(x => `<button type="button" data-level="${x.id}" aria-pressed="${level === x.id}"><b>${x.name}</b><small>עד ${best(x.id)} נק׳</small></button>`).join('')}</div>
         <p class="note">${about[level]} על כל תרגיל שנפתר מקבלים ${num(W.level(level).limit)} פחות הזמן בשניות, חלקי ${W.level(level).divide}.</p></section>
@@ -974,8 +980,8 @@
     try { await B.leave(user, m.id); } catch { /* the others see no answer */ }
   };
 
-  const heading = (title, text = '') => `<section class="total"><h2>${title}</h2>${text ? `<p>${text}</p>` : ''}</section>`;
-  const needAccount = (title, text) => { app.innerHTML = `${heading(title, text)}<p class="note once">בשביל זה צריך חשבון.</p><button type="button" class="main play" id="to-account">הרשמה או כניסה</button>`; };
+  const heading = (title, text = '', icon = '') => `<section class="total">${icon}<h2>${title}</h2>${text ? `<p>${text}</p>` : ''}</section>`;
+  const needAccount = (title, text, icon) => { app.innerHTML = `${heading(title, text, icon)}<p class="note once">בשביל זה צריך חשבון.</p><button type="button" class="main play" id="to-account">הרשמה או כניסה</button>`; };
   const line = '<p class="say" id="say" role="status"></p>', dots = '<p class="wait" aria-hidden="true"><i></i><i></i><i></i></p>';
   // The level and the way of solving, for a battle.
   const fightBox = now => `<div class="choices levels" role="group" aria-label="רמה">${W.LEVELS.map(x => `<button type="button" data-fight="level:${x.id}" aria-pressed="${now.level === x.id}"><b>${x.name}</b><small>עד ${num(W.drillPoints(0, x.id))} נק׳</small></button>`).join('')}</div>
@@ -986,17 +992,17 @@
 
   const duelView = () => {
     const out = (text = 'יציאה מהקרב') => `<div class="foot"><button type="button" class="quiet" id="quit">${text}</button></div>`, s = match && match.s;
-    if (!who) return needAccount('קרבות 1V1', 'אותה מטריצה לכולם, ומי שפותר הכי מהר מנצח.');
+    if (!who) return needAccount('קרבות 1V1', 'אותה מטריצה לכולם, ומי שפותר הכי מהר מנצח.', I.battle);
     if (!match) {
       const list = pals.list.filter(x => x.yes);
-      app.innerHTML = `${heading('קרבות 1V1', `אותה מטריצה לכולם, ומי שפותר הכי מהר מנצח. עד ${B.MOST} שחקנים.`)}
+      app.innerHTML = `${heading('קרבות 1V1', `אותה מטריצה לכולם, ומי שפותר הכי מהר מנצח. עד ${B.MOST} שחקנים.`, I.battle)}
         <form class="panel entry" id="inviting"><h3>את מי מזמינים?</h3>
         ${list.length ? `<div class="chips" role="group" aria-label="חברים">${list.map(x => `<button type="button" data-party="${x.key}" aria-pressed="${party.includes(x.key)}">${V.draw(lookOf(x), { plain: true, mood: 'happy' })}${nick(x.name)}</button>`).join('')}</div>` : ''}
         <label for="rival">${list.length ? 'או לפי שם משתמש' : 'שם משתמש'}</label><input id="rival" dir="auto" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="אפשר כמה, עם פסיק ביניהם">
         <h3>איזו מטריצה?</h3>${fightBox(bank.fight)}
         ${line}<button class="main" id="invite">שליחת הזמנה</button></form>
         <p class="note once">ההזמנה מופיעה אצל מי שהאתר פתוח אצלו.</p>
-        <div class="ends"><button type="button" class="line" id="to-friends">חברים</button><button type="button" class="line" id="to-top">טופ 5</button></div>`;
+        <div class="ends">${part('to-friends', undefined, 'line')}${part('to-top', undefined, 'line')}</div>`;
       $('rival').value = typedFoe;
       if (closed) flash = failure({ code: 'denied' });
       if (flash) { say(flash); flash = ''; }
@@ -1075,15 +1081,15 @@
   const pointsText = c => (c ? `${num(c.points)} נק׳, ${winsText(c.wins)}` : 'עוד לא נכנסו לגרסה החדשה');
 
   const friendsView = () => {
-    if (!who) return needAccount('חברים', 'מזמינים חברים לקרב ורואים כמה נקודות יש להם.');
+    if (!who) return needAccount('חברים', 'מזמינים חברים לקרב ורואים כמה נקודות יש להם.', I.friends);
     const list = pals.list.filter(x => x.yes).sort((a, b) => ((pals.cards[b.key] || {}).points || 0) - ((pals.cards[a.key] || {}).points || 0)), wants = pals.list.filter(x => !x.yes && !x.asked), sent = pals.list.filter(x => !x.yes && x.asked);
-    app.innerHTML = `${heading('חברים', list.length ? '' : 'מוסיפים חברים לפי שם המשתמש שלהם, ואז רואים כמה נקודות יש להם ומזמינים אותם לקרב.')}
+    app.innerHTML = `${heading('חברים', list.length ? '' : 'מוסיפים חברים לפי שם המשתמש שלהם, ואז רואים כמה נקודות יש להם ומזמינים אותם לקרב.', I.friends)}
       ${wants.map(x => `<section class="panel ask"><p>בקשת חברות מ־${nick(x.name)}</p><button type="button" class="main" data-yes="${x.key}">לאשר</button><button type="button" class="line" data-no="${x.key}">לא</button></section>`).join('')}
       ${list.length ? `<div class="people">${list.map(x => { const c = pals.cards[x.key]; return `<button type="button" data-pal="${x.key}">${avatar(V.unpack((c || {}).look), holds(c) ? 'happy' : 'asleep')}<span>${nick(x.name)}<small>${pointsText(c)}</small></span></button>`; }).join('')}</div>` : ''}
       <form class="panel entry" id="befriending"><label for="friend">הוספת חבר</label><input id="friend" dir="auto" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="${A.NAME_MAX}" placeholder="שם משתמש">
       ${line}<button class="main" id="befriend">שליחת בקשה</button></form>
       ${sent.length ? `<section><h3>מחכים לאישור</h3><ul class="goods">${sent.map(x => `<li><span>${nick(x.name)}</span><button type="button" class="quiet" data-no="${x.key}">ביטול</button></li>`).join('')}</ul></section>` : ''}
-      <div class="ends"><button type="button" class="line" id="to-duel">קרבות 1V1</button><button type="button" class="line" id="to-top">טופ 5</button></div>`;
+      <div class="ends">${part('to-duel', undefined, 'line')}${part('to-top', undefined, 'line')}</div>`;
     $('friend').value = typedPal;
     if (flash || lost) { say(flash || lost, !flash); flash = ''; }
   };
@@ -1107,8 +1113,8 @@
     bring(['friend'], async (user, still) => { const [c, list] = await Promise.all([F.card(user, key), B.history(user, key)]); if (still()) { pals.cards[key] = c; between[key] = list; } });
   };
   const topView = () => {
-    if (!who) return needAccount('טופ 5', 'חמשת השחקנים עם הכי הרבה ניצחונות בקרבות.');
-    app.innerHTML = `${heading('טופ 5', 'הכי הרבה ניצחונות בקרבות.')}
+    if (!who) return needAccount('טופ 5', 'חמשת השחקנים עם הכי הרבה ניצחונות בקרבות.', I.top);
+    app.innerHTML = `${heading('טופ 5', 'הכי הרבה ניצחונות בקרבות.', I.top)}
       ${!best ? (lost ? `<p class="note once">${lost}</p>` : dots) : !best.length ? '<p class="note once">עוד אין ניצחונות. הראשון יכול להיות שלכם.</p>' : `<ol class="people top">${best.map((x, i) => `<li class="${x.me ? 'me' : ''}"><i>${i + 1}</i>${V.draw(V.unpack(x.look), { plain: true, mood: 'happy' })}<span>${nick(x.name)}<small>${winsText(x.wins)}</small></span></li>`).join('')}</ol>`}
       <p class="note once">${bank.wins ? `לכם יש ${winsText(bank.wins)}.` : 'לכם עוד אין ניצחונות.'}</p>
       <div class="ends"><button type="button" class="main" id="to-duel">לקרב</button><button type="button" class="line" data-rack="battle">פרסים על ניצחונות</button></div>`;
@@ -1126,7 +1132,7 @@
   let reading = null; // the open lesson, or null for the list
   const learnView = () => {
     if (reading === null) {
-      app.innerHTML = `<section class="total"><h2>למידה</h2><p>מה זו מטריצה, איך פותרים, למה זה עובד וכמה פתרונות יש. בכל שיעור יש ציור שאפשר להפעיל ושאלה לסיום.</p></section><div class="ways">${lessons.menu()}</div>`;
+      app.innerHTML = `<section class="total">${I.learn}<h2>למידה</h2><p>מה זו מטריצה, איך פותרים, למה זה עובד וכמה פתרונות יש. בכל שיעור יש ציור שאפשר להפעיל ושאלה לסיום.</p></section><div class="ways">${lessons.menu()}</div>`;
       return;
     }
     const { drill } = lessons.LESSONS[reading], to = (i, text, cls) => (lessons.LESSONS[i] ? `<button type="button" class="${cls}" data-lesson="${i}">${text}</button>` : '');
