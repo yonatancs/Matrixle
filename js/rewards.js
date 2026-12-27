@@ -127,8 +127,21 @@ globalThis.MatrixRewards = (() => {
     return { stats: s, award: { earned, limit: LIMITS[mode], seconds, correct, streak: s.streak, frozen, reward: reward && reward.days } };
   };
 
-  // Two devices changed the same account while apart: keep the one that is further along.
+  // Two devices changed the same account while apart. base is what both began from, mine and
+  // theirs are what each has now. Purchases and points of both are kept.
   const further = (a, b) => (b.last - a.last || b.played - a.played || b.points - a.points) > 0 ? b : a;
+  const ROUND = ['last', 'played', 'streak', 'longest', 'best'], COUNTS = ['points', 'hints', 'freezes'];
+  const merge = (base, mine, theirs) => {
+    const both = k => mine[k] !== base[k] && theirs[k] !== base[k];
+    // The same round, or the same gift, on both would count twice.
+    if (!base || both('last') || both('gifted')) return further(mine, theirs);
+    const s = { ...theirs }, round = further(mine, theirs);
+    for (const k of Object.keys(mine)) if (JSON.stringify(mine[k]) !== JSON.stringify(base[k])) s[k] = mine[k];
+    for (const k of ROUND) s[k] = round[k];
+    for (const k of COUNTS) s[k] = Math.max(0, theirs[k] + mine[k] - base[k]);
+    s.owned = [...new Set([...theirs.owned, ...mine.owned])];
+    return s;
+  };
 
   const owns = (s, x) => x.price === 0 || s.owned.includes(x.id);
   const canBuy = (s, x) => x.price > 0 && s.points >= x.price && (x.kind === 'use' ? !x.max || s[x.id] < x.max : !owns(s, x));
@@ -141,5 +154,5 @@ globalThis.MatrixRewards = (() => {
     return t;
   };
 
-  return { LIMITS, LEVELS, drillPoints, ITEMS, REWARDS, EMPTY, points, item, upgrade, gift, alive, settle, further, owns, canBuy, buy };
+  return { LIMITS, LEVELS, drillPoints, ITEMS, REWARDS, EMPTY, points, item, upgrade, gift, alive, settle, merge, owns, canBuy, buy };
 })();

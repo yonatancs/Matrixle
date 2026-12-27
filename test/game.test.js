@@ -124,12 +124,22 @@ test('a round is paid by the way of solving that was chosen', () => {
   assert.equal(award('manual').limit, 1800);
 });
 
-test('of two copies of an account, the one further along wins', () => {
-  const a = { ...W.EMPTY, last: 5, played: 5, points: 100 };
-  for (const b of [{ ...a, last: 6 }, { ...a, played: 6 }, { ...a, points: 200 }]) {
-    assert.equal(W.further(a, b), b);
-    assert.equal(W.further(b, a), b);
+test('changes made on two devices are joined', () => {
+  const base = { ...W.EMPTY, last: 5, played: 5, streak: 2, longest: 2, points: 10000, owned: ['cap'] };
+  const phone = play(base, 6).stats, computer = W.buy(W.buy({ ...base, mode: 'paper' }, 'sunset'), 'hints');
+  for (const s of [W.merge(base, phone, computer), W.merge(base, computer, phone)]) {
+    assert.equal(s.points, phone.points - 7500);
+    assert.deepEqual([s.last, s.played, s.streak, s.longest, s.hints, s.skin, s.mode], [6, 6, 3, 3, phone.hints + 1, 'sunset', 'paper']);
+    assert.deepEqual([...s.owned].sort(), ['cap', 'sunset']);
   }
+  // The same round, or the same gift, on both devices counts once.
+  const again = play(base, 6, { correct: 1 }).stats;
+  assert.equal(W.merge(base, again, phone).points, phone.points);
+  const gifted = W.gift(base, 'admin1');
+  assert.equal(W.merge(base, gifted, { ...gifted }).points, gifted.points);
+  // Without a common beginning, the one further along is kept whole.
+  assert.equal(W.merge(undefined, base, phone), phone);
+  assert.equal(W.merge(undefined, phone, base), phone);
 });
 
 test('admin accounts are given each gift once', () => {

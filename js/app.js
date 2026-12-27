@@ -72,7 +72,7 @@
     view = 'play'; save(); touch(); render(); scrollTo(0, 0);
   };
   const startDrill = () => start({ practice: true, ...bank.drill, seed: `drill-${Math.random()}` });
-  const save = () => { if (game.duel) store.set('duel', game); else if (!game.practice) store.set('game', game); };
+  const save = () => { if (game.duel) store.set('duel', game); else if (!game.practice) { store.set('game', game); touch(4000); } };
   const daily = () => { const g = store.get('game'); return g && g.v === 2 && g.day === today() ? g : null; };
 
   const index = () => game.splits.length - (game.phase === 'play' ? 0 : 1);
@@ -113,50 +113,69 @@
   };
 
   /* ---------- Account ---------- */
-  // sync: {version, dirty}: the version last seen on the server, and whether this device has
-  // changes it does not. Everything works from the local copy; the server follows behind.
+  // sync: {version, dirty, base}: the version last seen on the server, whether this device has
+  // changes it does not, and the stats of that version. Everything works from the local copy; the
+  // server follows behind.
   const synced = () => store.get('sync') || { version: null, dirty: false };
   const snapshot = () => ({ stats: store.get('stats'), game: store.get('game') });
-  let edits = 0, timer = 0, running = null, trouble = '';
-  const touch = () => {
+  let edits = 0, timer = 0, running = null, trouble = '', look = 0; // look: when to ask the server again
+  const touch = (wait = 1500) => {
     if (!who) return;
     edits++; store.set('sync', { ...synced(), dirty: true });
-    clearTimeout(timer); timer = setTimeout(sync, 1500);
+    clearTimeout(timer); timer = setTimeout(sync, wait);
   };
   const grant = () => { const s = who ? W.gift(bank, who.name) : bank; if (s !== bank) setBank(s); };
-  const adopt = ({ data, version }) => {
-    store.set('stats', W.upgrade(data.stats, today())); store.set('game', data.game); store.set('sync', { version, dirty: false });
+  // Takes data from the server. base: the stats there, when data also has changes made here.
+  const adopt = ({ data, version }, base) => {
+    const old = JSON.stringify(store.get('game'));
+    store.set('stats', W.upgrade(data.stats, today())); store.set('game', data.game); store.set('sync', { version, dirty: !!base, base: base || data.stats });
     bank = store.get('stats'); dress(); grant();
-    if (view === 'home' || view === 'shop') render();
+    const g = daily(), moved = JSON.stringify(data.game) !== old;
+    if (view === 'play' && !game.practice) {
+      // The round went on at another device: go on from there.
+      if (!moved) return;
+      if (g) { load(g); view = g.phase === 'done' ? 'results' : 'play'; } else view = 'home';
+    } else if (view === 'choose' && g) view = 'home';
+    else if (view !== 'home' && view !== 'shop') return;
+    const y = scrollY;
+    render(); scrollTo(0, y);
   };
-  // Both sides changed: keep the one that is further along, whole.
-  const settled = (mine, theirs) => {
-    const done = x => (x.game && x.game.day === today() ? x.game.splits.length + (x.game.phase === 'done') : -1);
-    return W.further(mine.stats, theirs.stats) === theirs.stats || W.further(theirs.stats, mine.stats) === theirs.stats && done(theirs) > done(mine) ? theirs : mine;
+  // Both sides changed: join the stats, and keep the round that is further along.
+  const joined = (mine, theirs) => {
+    const far = ({ game: g }) => (g ? [g.day, g.splits.length + (g.phase === 'done'), g.cur.steps.length] : [0, 0, 0]);
+    const ahead = (a, b) => { const i = a.findIndex((x, t) => x !== b[t]); return i >= 0 && a[i] > b[i]; };
+    const base = synced().base, up = s => W.upgrade(s, today());
+    return { stats: W.merge(base && up(base), up(mine.stats), up(theirs.stats)), game: ahead(far(theirs), far(mine)) ? theirs.game : mine.game };
   };
   const exchange = async () => {
-    const user = who, at = edits, { version, dirty } = synced();
-    const saved = v => { if (who === user) store.set('sync', { version: v, dirty: edits !== at }); };
+    const user = who, { version, dirty } = synced(), at = edits;
+    const push = async (data, over) => { const v = await A.push(user, data, over); if (who === user) store.set('sync', { version: v, dirty: edits !== at, base: data.stats }); };
     if (dirty) {
-      try { return saved(await A.push(user, snapshot(), version)); } catch (e) { if (e.code !== 'conflict' && e.code !== 'missing') throw e; }
+      try { return await push(snapshot(), version); } catch (e) { if (e.code !== 'conflict' && e.code !== 'missing') throw e; }
     }
     const remote = await A.pull(user);
     if (who !== user || edits !== at) return; // changed while waiting: sync() goes again
-    if (!remote) return saved(await A.push(user, snapshot(), null));
-    if (!dirty) { if (remote.version !== version && view !== 'play') adopt(remote); return; }
-    if (settled(snapshot(), remote.data) !== remote.data) return saved(await A.push(user, snapshot(), remote.version));
-    if (view !== 'play') adopt(remote); // while playing, this waits for the next save
+    if (!remote) return push(snapshot(), null);
+    if (!dirty) { if (remote.version !== version) adopt(remote); else store.set('sync', { version, dirty, base: remote.data.stats }); return; }
+    const data = joined(snapshot(), remote.data);
+    adopt({ data, version: remote.version }, remote.data.stats);
+    await push(data, remote.version);
   };
   const sync = () => {
     if (!who) return Promise.resolve();
     const at = edits;
+    look = Date.now() + 10e3;
     running = running || exchange().then(() => '', e => e.code || 'server').then(code => {
       running = null;
+      if (code === 'conflict') { look = Date.now() + 1000; return; } // another device saved just now
       if (!code && edits !== at) { clearTimeout(timer); timer = setTimeout(sync, 300); }
+      if (code) look = Date.now() + (code === 'busy' ? 120e3 : 20e3);
       if (trouble !== code) { trouble = code; if (view === 'home') render(); }
     });
     return running;
   };
+  // While someone is here, what other devices saved shows up by itself.
+  const watch = () => { if (who && !document.hidden && trouble !== 'signin' && Date.now() > look && Date.now() - active < 10 * 60e3) sync(); };
   const enter = (user, remote) => {
     const guest = snapshot();
     who = user; device.set('account', user); trouble = '';
@@ -1067,13 +1086,13 @@
   // A tab left open overnight shows the new day when it comes back, and what other devices saved.
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) { if (who && synced().dirty) sync(); return; }
-    due = 0; active = Date.now(); notice(); // and ask about 1V1 at once
+    look = due = 0; active = Date.now(); notice(); // and ask the server at once
     if (view === 'duel' && !count && match && match.state === 'playing' && !match.mine) return openDuel();
     if (view === 'home') render();
-    if (view !== 'play') sync();
   });
+  for (const type of ['focus', 'pageshow', 'online']) addEventListener(type, () => { look = 0; active = Date.now(); });
   setInterval(tick, 250);
-  setInterval(beat, 500);
+  setInterval(() => { beat(); watch(); }, 500);
   for (const type of ['pointerdown', 'pointermove', 'keydown']) document.addEventListener(type, () => { active = Date.now(); });
   $('notice').addEventListener('click', e => { const b = e.target.closest('button'); if (b) answer(b); });
   dress();
