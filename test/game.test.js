@@ -2,7 +2,8 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 require('../js/math.js');
 require('../js/puzzles.js');
-const M = globalThis.MatrixMath, P = globalThis.MatrixPuzzles;
+require('../js/rewards.js');
+const M = globalThis.MatrixMath, P = globalThis.MatrixPuzzles, W = globalThis.MatrixRewards;
 const DAYS = 3000;
 const days = Array.from({ length: DAYS }, (_, i) => P.daily(i + 1));
 const show = A => A.map(r => r.map(M.fmt));
@@ -39,18 +40,37 @@ test('the day number follows the local calendar date', () => {
   assert.equal(P.dayNumber(new Date(2027, 0, 1, 12)), 6);
 });
 
+test('solve finds all solutions, and only solvable systems have them', () => {
+  assert.equal(M.solve([[1, 1, 1], [2, 2, 3]], 2), null);
+  const s = M.solve([[1, 2, 0, 3], [0, 0, 1, 4]], 3);
+  assert.deepEqual([show([s.point]), show(s.basis)], [[['3', '0', '4']], [['−2', '1', '0']]]);
+});
+
+test('the listed row operations lead to the canonical form', () => {
+  for (const [p] of days.slice(0, 200)) {
+    const { R, ops } = M.rref(p.matrix, p.unknowns);
+    assert.ok(M.eqM(ops.reduce(M.rowOp, M.toF(p.matrix)), R));
+    assert.ok(M.isRref(R, p.unknowns) && !M.isRref(p.matrix, p.unknowns));
+  }
+});
+
 test('every puzzle has a correct, reasonable answer', () => {
   let singular = 0;
-  const free = {};
+  const kinds = { reduce: {}, homogeneous: {} };
   for (const [reduce, hom, mult, inv] of days) {
     for (const p of [reduce, hom]) {
       assert.ok(p.matrix.flat().every(x => Number.isInteger(x) && Math.abs(x) <= 9));
-      assert.ok(!M.isRref(p.matrix));
       assert.ok(M.rref(p.matrix).R.flat().every(x => x.d === 1 && Math.abs(x.n) <= 9));
+      const s = M.solve(p.matrix, p.unknowns), kind = s ? s.basis.length : 'none';
+      kinds[p.type][kind] = (kinds[p.type][kind] || 0) + 1;
+      if (s) {
+        assert.ok(M.satisfies(p.matrix, p.unknowns, s.point));
+        assert.ok(s.basis.every(v => M.satisfies(p.matrix, p.unknowns, v, true)));
+      }
     }
-    assert.equal(M.rref(reduce.matrix).rank, 3);
-    assert.equal(hom.free, hom.matrix[0].length - M.rref(hom.matrix).rank);
-    free[hom.free] = (free[hom.free] || 0) + 1;
+    // The first puzzle always has a constant that is not 0, the second never has one.
+    assert.ok(reduce.matrix.some(r => r[reduce.unknowns] !== 0));
+    assert.ok(hom.matrix.every(r => r[hom.unknowns] === 0));
     for (let i = 0; i < mult.a.length; i++) for (let j = 0; j < mult.b[0].length; j++)
       assert.equal(mult.answer[i][j].n, mult.a[i].reduce((s, x, k) => s + x * mult.b[k][j], 0));
     if (inv.answer) {
@@ -62,5 +82,50 @@ test('every puzzle has a correct, reasonable answer', () => {
     }
   }
   assert.ok(singular > DAYS * 0.2 && singular < DAYS * 0.4, `singular on ${singular} days`);
-  assert.deepEqual(Object.keys(free), ['0', '1', '2']);
+  assert.deepEqual(Object.keys(kinds.reduce).sort(), ['0', '1', '2', 'none']);
+  assert.deepEqual(Object.keys(kinds.homogeneous).sort(), ['0', '1', '2']);
+});
+
+test('points are (1200 - seconds) x correct x streak, and never negative', () => {
+  assert.equal(W.points(480, 4, 1), 2880);
+  assert.equal(W.points(480, 3, 10), 21600);
+  assert.equal(W.points(1200, 4, 5), 0);
+  assert.equal(W.points(5000, 4, 5), 0);
+});
+
+const play = (s, day, extra) => W.settle(s, { day, seconds: 600, ms: 600000, correct: 4, total: 4, ...extra });
+
+test('streaks grow daily, pay rewards, and break on a missed day', () => {
+  let s = W.EMPTY, sum = 0;
+  for (let day = 1; day <= 10; day++) { const r = play(s, day); s = r.stats; sum += 600 * 4 * day; assert.equal(r.award.streak, day); }
+  assert.equal(s.points, sum + 10000);
+  assert.deepEqual([s.hints, s.freezes, s.owned], [2, 1, ['gold']]);
+  assert.equal(play(s, 10), null, 'a day counts once');
+  assert.equal(W.alive(s, 12), 10, 'one freeze covers one missed day');
+  assert.equal(W.alive(s, 13), 0);
+  const saved = play(s, 12);
+  assert.deepEqual([saved.award.streak, saved.award.frozen, saved.stats.freezes], [11, 1, 0]);
+  assert.equal(play(s, 13).award.streak, 1);
+  assert.equal(play(s, 11, { correct: 2 }).award.earned, 600 * 2 * 11);
+  assert.equal(play(s, 11, { correct: 0 }).award.streak, 0);
+  assert.deepEqual(W.EMPTY.owned, []);
+});
+
+test('the shop charges once and refuses what cannot be paid', () => {
+  let s = { ...W.EMPTY, points: 8000 };
+  s = W.buy(s, 'sunset');
+  assert.deepEqual([s.points, s.owned, s.skin], [2000, ['sunset'], 'sunset']);
+  assert.equal(W.buy(s, 'sunset'), s);
+  assert.equal(W.buy(s, 'chalk'), s);
+  assert.equal(W.buy(s, 'gold'), s, 'streak prizes are not for sale');
+  s = W.buy(s, 'hints');
+  assert.deepEqual([s.points, s.hints], [500, 1]);
+  assert.equal(W.canBuy({ ...W.EMPTY, points: 1e6, freezes: 3 }, W.item('freezes')), false);
+});
+
+test('results saved by the first version still load', () => {
+  const old = { last: 5, played: 3, streak: 2, longest: 2, best: 1000 };
+  assert.deepEqual(W.upgrade(old, 5), { ...W.EMPTY, last: 4, played: 2, streak: 1, longest: 2, best: 1000 });
+  assert.equal(W.upgrade(old, 6).streak, 2);
+  assert.deepEqual(W.upgrade(null, 6), W.EMPTY);
 });

@@ -1,6 +1,6 @@
 // The four puzzles of a round, generated from a seed: the same seed gives everyone the same round.
 globalThis.MatrixPuzzles = (() => {
-  const { rref, isRref, inverse, mulM, toF } = globalThis.MatrixMath;
+  const { rref, inverse, mulM, toF } = globalThis.MatrixMath;
 
   // Day 1 of the game. The day number follows the player's own calendar date.
   const FIRST_DAY = Date.UTC(2026, 11, 27);
@@ -37,29 +37,43 @@ globalThis.MatrixPuzzles = (() => {
     return A;
   };
 
-  // An integer matrix of the given rank whose canonical form has small integers.
-  const reducible = (r, rows, cols, rank) => {
+  // Pivot columns for a coefficient matrix with n unknowns: usually the first ones, sometimes not.
+  const pivotColumns = (r, n, rank) => {
+    const pivots = [0];
+    while (pivots.length < rank) {
+      const c = r.next() < 0.75 ? pivots.length : r.int(1, n - 1);
+      if (!pivots.includes(c)) pivots.push(c);
+    }
+    return pivots.sort((a, b) => a - b);
+  };
+
+  // An integer matrix with 3 rows whose canonical form has these pivots and small integers.
+  // The first n columns are coefficients.
+  const reducible = (r, cols, n, makePivots) => {
     for (;;) {
-      const pivots = [0];
-      while (pivots.length < rank) {
-        const c = r.next() < 0.75 ? pivots.length : r.int(1, cols - 1);
-        if (!pivots.includes(c)) pivots.push(c);
-      }
-      pivots.sort((a, b) => a - b);
-      const R = Array.from({ length: rows }, (_, i) => Array.from({ length: cols }, (_, j) =>
-        i >= rank ? 0 : pivots.includes(j) ? +(pivots[i] === j) : j > pivots[i] ? r.int(-4, 4) : 0));
+      const pivots = makePivots();
+      const R = Array.from({ length: 3 }, (_, i) => Array.from({ length: cols }, (_, j) =>
+        i >= pivots.length ? 0 : pivots.includes(j) ? +(pivots[i] === j) : j > pivots[i] ? r.int(-4, 4) : 0));
       if (R[0].some((_, j) => R.every(row => !row[j]))) continue;
       const A = scramble(r, R, r.int(6, 9));
-      if (max(A) > 9 || zeros(A) > 2 || A.filter(row => !row[0]).length > 1 || anyProportional(A)) continue;
+      if (max(A) > 9 || zeros(A) > 2 || A.filter(row => !row[0]).length > 1) continue;
+      if (anyProportional(A.map(row => row.slice(0, n)))) continue;
       return A;
     }
   };
 
-  const reduce = r => ({ type: 'reduce', matrix: reducible(r, 3, 4, 3) });
+  // A system (A|b) with b ≠ 0: one solution, infinitely many, or none.
+  const reduce = r => {
+    const [unknowns, rank, solvable] = r.pick([[3, 3, 1], [3, 3, 1], [4, 3, 1], [4, 3, 1], [3, 2, 1], [4, 2, 1], [3, 2, 0]]);
+    const matrix = reducible(r, unknowns + 1, unknowns, () => [...pivotColumns(r, unknowns, rank), ...(solvable ? [] : [unknowns])]);
+    return { type: 'reduce', matrix, unknowns };
+  };
 
+  // A system (A|0).
   const homogeneous = r => {
-    const [cols, rank] = r.pick([[4, 2], [4, 3], [3, 2], [3, 3]]);
-    return { type: 'homogeneous', matrix: reducible(r, 3, cols, rank), free: cols - rank };
+    const [unknowns, rank] = r.pick([[4, 2], [4, 3], [3, 2], [3, 3]]);
+    const matrix = reducible(r, unknowns, unknowns, () => pivotColumns(r, unknowns, rank)).map(row => [...row, 0]);
+    return { type: 'homogeneous', matrix, unknowns };
   };
 
   const multiply = r => {
@@ -105,5 +119,5 @@ globalThis.MatrixPuzzles = (() => {
   const round = seed => [reduce, homogeneous, multiply, invert].map((make, i) => make(random(`${seed}/${i}`)));
   const daily = day => round(`matrixle-${day}`);
 
-  return { dayNumber, round, daily, isRref };
+  return { dayNumber, round, daily };
 })();

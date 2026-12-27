@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Matrixle</title>
-<meta name="claude:search" content="Matrixle is a daily matrix puzzle game in Hebrew, in the spirit of Wordle. Each day has four new linear algebra puzzles: row reduction, a homogeneous system, matrix multiplication and finding an inverse (or saying there is none). A clock times the round, and it looks like squared notebook paper. Also: daily math game, linear algebra practice.">
+<meta name="claude:search" content="Matrixle is a daily matrix puzzle game in Hebrew, in the spirit of Wordle. Each day has four new linear algebra puzzles: reducing a system and writing its solution space, a homogeneous system, matrix multiplication and an inverse by row reduction. A timed round earns points for streaks, spent in a shop of hints and themes. It looks like squared notebook paper. Also: daily math game, linear algebra practice.">
 <meta name="description" content="ארבע חידות מטריצות חדשות בכל יום, על זמן: דירוג, מערכת הומוגנית, כפל והופכית.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%231f45b5'/%3E%3Cpath d='M10 7H6v18h4M22 7h4v18h-4' fill='none' stroke='%23fff' stroke-width='2.5'/%3E%3Crect x='11' y='11' width='4.5' height='4.5' fill='%23ffd23c'/%3E%3Crect x='16.5' y='16.5' width='4.5' height='4.5' fill='%2352c788'/%3E%3C/svg%3E">
@@ -14,27 +14,28 @@
 <header>
   <button id="logo" class="logo" type="button" aria-label="Matrixle, לעמוד הראשי">[ Matrixle ]</button>
   <output id="clock" role="timer" aria-label="זמן" hidden>0:00</output>
+  <button id="wallet" class="wallet" type="button" title="חנות ופרסים">0 נק׳</button>
   <button id="help-open" class="quiet" type="button">איך משחקים</button>
 </header>
 <main id="app"></main>
 
 <dialog id="help" aria-labelledby="help-title">
   <h2 id="help-title" tabindex="-1" autofocus>איך משחקים</h2>
-  <p>בכל יום יש סיבוב חדש של ארבע חידות, זהה לכולם. לוחצים Play, השעון מתחיל, ופותרים לפי הסדר. בין חידה לחידה השעון עוצר.</p>
+  <p>בכל יום יש סיבוב חדש של ארבע חידות, זהה לכולם. לוחצים Play, השעון מתחיל, ופותרים לפי הסדר. בין חידה לחידה השעון עוצר. האתר בודק רק כשלוחצים ״סיימתי״.</p>
   <dl>
-    <dt>דירוג מטריצה</dt>
-    <dd>מבצעים פעולות שורה עד לצורה המדורגת הקנונית: איבר מוביל 1 בכל שורה שאינה אפס, אפסים מעליו ומתחתיו, ושורות אפס למטה. האתר מחשב, אתם מחליטים מה לעשות.</dd>
-    <dt>מערכת הומוגנית</dt>
-    <dd>מדרגים את המערכת, ואז עונים כמה משתנים חופשיים יש בה.</dd>
+    <dt>דירוג מטריצה ומערכת הומוגנית</dt>
+    <dd>מבצעים פעולות שורה עד לצורה הקנונית: איבר מוביל 1 בכל שורה שאינה אפס, אפסים מעליו ומתחתיו, ושורות אפס למטה. האתר מחשב, אתם מחליטים מה לעשות. אחר כך עוברים למרחב הפתרונות: בוחרים כמה פרמטרים יש, וכותבים פתרון פרטי ווקטור לכל פרמטר. כל כתיבה נכונה מתקבלת.</dd>
     <dt>כפל מטריצות</dt>
     <dd>ממלאים את המכפלה.</dd>
     <dt>מטריצה הופכית</dt>
-    <dd>ממלאים את ההופכית, או לוחצים ״אין הופכית״. אפשר לכתוב שברים: <bdi dir="ltr">−3/4</bdi>.</dd>
+    <dd>מדרגים את <bdi dir="ltr">(A|I)</bdi> עד שמשמאל מתקבלת <bdi dir="ltr">I</bdi>, ואז מימין נמצאת ההופכית. אם אי אפשר, לוחצים ״אין הופכית״.</dd>
+    <dt>נקודות</dt>
+    <dd>מי שמסיים בפחות מ־20 דקות מקבל (1,200 פחות הזמן בשניות) × תשובות נכונות × ימי רצף. ויתור על חידה לא נחשב תשובה נכונה. בחנות קונים בנקודות רמזים, הקפאות רצף ועיצובים.</dd>
   </dl>
-  <p>אחרי בדיקה כל תא נצבע:</p>
+  <p>אחרי ״סיימתי״ התאים נצבעים:</p>
   <ul class="key">
     <li><i class="ok" dir="ltr">4</i> נכון</li>
-    <li><i class="sign" dir="ltr">−4</i> המספר נכון, הסימן הפוך</li>
+    <li><i class="sign" dir="ltr">−4</i> המספר נכון, הסימן הפוך (בכפל)</li>
     <li><i class="bad" dir="ltr">7</i> לא נכון</li>
   </ul>
   <button id="help-close" class="main" type="button">סגירה</button>
@@ -42,6 +43,7 @@
 
 <script src="js/math.js"></script>
 <script src="js/puzzles.js"></script>
+<script src="js/rewards.js"></script>
 <script src="js/app.js"></script>
 </body>
 </html>

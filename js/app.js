@@ -1,21 +1,21 @@
 {
-  const M = globalThis.MatrixMath, P = globalThis.MatrixPuzzles;
+  const M = globalThis.MatrixMath, P = globalThis.MatrixPuzzles, W = globalThis.MatrixRewards;
   const $ = id => document.getElementById(id);
-  const app = $('app'), clock = $('clock');
+  const app = $('app'), clock = $('clock'), wallet = $('wallet');
 
   const NAMES = { reduce: 'דירוג מטריצה', homogeneous: 'מערכת הומוגנית', multiply: 'כפל מטריצות', invert: 'מטריצה הופכית' };
   const TASKS = {
-    reduce: 'הביאו את המטריצה לצורה המדורגת הקנונית בעזרת פעולות שורה.',
-    homogeneous: 'דרגו את המערכת <bdi dir="ltr">Ax = 0</bdi> לצורה קנונית, ואז ענו כמה משתנים חופשיים יש בה.',
+    reduce: 'דרגו את המערכת <bdi dir="ltr">(A|b)</bdi> לצורה קנונית, ואז עברו למרחב הפתרונות וכתבו אותו.',
+    homogeneous: 'דרגו את המערכת <bdi dir="ltr">Ax = 0</bdi> לצורה קנונית, ואז עברו למרחב הפתרונות וכתבו אותו.',
     multiply: 'מלאו את תוצאת המכפלה.',
-    invert: 'מלאו את המטריצה ההופכית, או קבעו שאין כזאת. אפשר לכתוב שברים.',
+    invert: 'דרגו את <bdi dir="ltr">(A|I)</bdi> עד שבצד שמאל תהיה <bdi dir="ltr">I</bdi>. אם אי אפשר, אין הופכית.',
   };
-  const SQUARES = ['🟩', '🟨', '🟥'];
 
-  // Browser storage may be blocked; the game then runs without memory.
+  // Browser storage may be blocked; the game then remembers only until the page closes.
+  const memory = {};
   const store = {
-    get: k => { try { return JSON.parse(localStorage.getItem('matrixle.' + k)); } catch { return null; } },
-    set: (k, v) => { try { localStorage.setItem('matrixle.' + k, JSON.stringify(v)); } catch { /* not saved */ } },
+    get: k => { try { return JSON.parse(localStorage.getItem('matrixle.' + k)) ?? memory[k] ?? null; } catch { return memory[k] ?? null; } },
+    set: (k, v) => { memory[k] = v; try { localStorage.setItem('matrixle.' + k, JSON.stringify(v)); } catch { /* kept until the page closes */ } },
   };
 
   const today = () => P.dayNumber(new Date());
@@ -24,41 +24,44 @@
     return h ? `${h}:${two(Math.floor(s / 60) % 60)}:${two(s % 60)}` : `${Math.floor(s / 60)}:${two(s % 60)}`;
   };
 
+  const num = n => n.toLocaleString('en-US');
+  const ltr = t => `\u2066${t}\u2069`; // keeps a formula left to right inside Hebrew text
+
   /* ---------- State ---------- */
-  // game: {day, practice, seed, splits: [{ms, errors, gaveUp, ops}], cur, phase: 'play' | 'solved' | 'done'}
+  // game: {v, day, practice, seed, splits: [{ms, errors, gaveUp, ops, hints}], cur, phase: 'play' | 'solved' | 'done', award}
+  // cur: ops are the row operations so far, stage is 'rows' or 'space', params is the chosen
+  // number of parameters ('none' for no solution), cells holds typed text by input id.
   let view = 'home', game = null, puzzles = [];
+  let bank = W.upgrade(store.get('stats'), today()); // points, streak and purchases
+  const setBank = s => { bank = s; store.set('stats', s); dress(); };
+  const dress = () => { document.documentElement.dataset.skin = bank.skin; wallet.textContent = `${num(bank.points)} נק׳`; };
   let ui = {}; // what is chosen in the row-operation panel, not saved
 
-  const fresh = () => ({ start: Date.now(), errors: 0, ops: [], cells: [], reduced: false });
+  const fresh = () => ({ start: Date.now(), errors: 0, hints: 0, ops: [], cells: {}, stage: 'rows', params: null });
   const load = g => { game = g; puzzles = P.round(g.seed); ui = { k: 'add', i: 1, j: 0, c: '' }; };
   const start = practice => {
     const day = today();
-    load({ day, practice, seed: practice ? `practice-${Math.random()}` : `matrixle-${day}`, splits: [], cur: fresh(), phase: 'play' });
+    load({ v: 2, day, practice, seed: practice ? `practice-${Math.random()}` : `matrixle-${day}`, splits: [], cur: fresh(), phase: 'play' });
     view = 'play'; save(); render();
   };
   const save = () => { if (!game.practice) store.set('game', game); };
-  const daily = () => { const g = store.get('game'); return g && g.day === today() ? g : null; };
+  const daily = () => { const g = store.get('game'); return g && g.v === 2 && g.day === today() ? g : null; };
 
   const index = () => game.splits.length - (game.phase === 'play' ? 0 : 1);
   const puzzle = () => puzzles[index()];
   const quality = s => (s.gaveUp ? 2 : s.errors ? 1 : 0);
   const total = () => game.splits.reduce((s, x) => s + x.ms, 0) + (game.phase === 'play' ? Date.now() - game.cur.start : 0);
 
-  const stats = () => ({ last: 0, played: 0, streak: 0, longest: 0, best: null, ...store.get('stats') });
   const record = () => {
-    const s = stats();
-    if (game.practice || s.last === game.day) return;
-    const full = game.splits.every(x => !x.gaveUp);
-    s.streak = full ? (s.last === game.day - 1 ? s.streak + 1 : 1) : 0;
-    s.longest = Math.max(s.longest, s.streak);
-    if (full) s.best = s.best === null ? total() : Math.min(s.best, total());
-    s.played++; s.last = game.day;
-    store.set('stats', s);
+    if (game.practice) return;
+    const ms = total();
+    const done = W.settle(bank, { day: game.day, ms, seconds: Math.floor(ms / 1000), correct: game.splits.filter(s => !s.gaveUp).length, total: puzzles.length });
+    if (done) { game.award = done.award; setBank(done.stats); }
   };
 
   const finish = gaveUp => {
-    const { start: from, errors, ops } = game.cur;
-    game.splits.push({ ms: Date.now() - from, errors, gaveUp, ops: ops.length });
+    const { start: from, errors, hints, ops } = game.cur;
+    game.splits.push({ ms: Date.now() - from, errors, hints, gaveUp, ops: ops.length });
     game.phase = 'solved';
     save(); render();
   };
@@ -73,20 +76,23 @@
 
   /* ---------- Pieces ---------- */
   const cell = (x, cls = '') => { const t = M.fmt(x); return `<span class="${cls}${t.length > 4 ? ' long' : ''}">${t}</span>`; };
-  const matrix = (A, cls = () => '', extra) => {
-    const cols = A[0].length + (extra ? 1 : 0);
-    return `<div class="mx" style="grid-template-columns:repeat(${cols},auto)">${M.toF(A).map((r, i) =>
-      r.map((x, j) => cell(x, cls(i, j))).join('') + (extra ? '<span class="zero">0</span>' : '')).join('')}</div>`;
-  };
+  // split draws the bar of an augmented matrix before that column.
+  const matrix = (A, cls = () => '', split = -1) =>
+    `<div class="mx${A[0].length > 5 ? ' wide' : ''}" style="grid-template-columns:repeat(${A[0].length},auto)">${M.toF(A).map((r, i) =>
+      r.map((x, j) => cell(x, cls(i, j) + (j === split ? ' cut' : ''))).join('')).join('')}</div>`;
+  const input = (id, r, c, label) => `<input id="${id}" data-r="${r}" data-c="${c}" inputmode="none" autocomplete="off" maxlength="9" aria-label="${label}">`;
   const inputs = (rows, cols) => `<div class="mx" style="grid-template-columns:repeat(${cols},auto)">${Array.from({ length: rows * cols }, (_, t) =>
-    `<input id="cell-${t}" inputmode="none" autocomplete="off" maxlength="9" aria-label="שורה ${Math.floor(t / cols) + 1} עמודה ${t % cols + 1}">`).join('')}</div>`;
+    input(`cell-${t}`, Math.floor(t / cols), t % cols, `שורה ${Math.floor(t / cols) + 1} עמודה ${t % cols + 1}`)).join('')}</div>`;
   const pad = () => `<div class="pad" aria-label="מקלדת מספרים">${['1', '2', '3', '4', '5', '−', '⌫', '6', '7', '8', '9', '0', '/', '⏎'].map(k =>
     `<button type="button" data-key="${k}"${{ '−': ' aria-label="החלפת סימן"', '⌫': ' aria-label="מחיקה"', '⏎': ' aria-label="המשך"', '/': ' aria-label="קו שבר"' }[k] || ''}>${k}</button>`).join('')}</div>`;
   const say = (text, err = true) => { const el = $('say'); if (el) { el.textContent = text; el.className = 'say' + (err ? ' err' : ''); } };
 
-  const isRows = p => p.type === 'reduce' || p.type === 'homogeneous';
+  const isRows = p => p.type !== 'multiply';
+  const isSystem = p => p.type === 'reduce' || p.type === 'homogeneous';
+  const width = p => p.unknowns || p.matrix.length; // columns left of the bar
+  const board = p => M.toF(p.type === 'invert' ? M.augment(p.matrix) : p.matrix);
   const toOp = o => ({ ...o, c: o.c && M.parse(o.c) });
-  const current = p => game.cur.ops.map(toOp).reduce(M.rowOp, M.toF(p.matrix));
+  const current = p => game.cur.ops.map(toOp).reduce(M.rowOp, board(p));
 
   /* ---------- Row operations ---------- */
   const formula = ({ k, i, j, c }) => {
@@ -96,15 +102,16 @@
     const size = M.fmt(M.F(Math.abs(f.n), f.d)), s = size === '1' ? '' : f.d > 1 ? `(${size})` : size;
     return k === 'scale' ? `${R(i)} → ${f.n < 0 ? '−' : ''}${s}${R(i)}` : `${R(i)} → ${R(i)} ${f.n < 0 ? '−' : '+'} ${s}${R(j)}`;
   };
-  const picker = (label, key, off) => `<div class="pick"><span>${label}</span><div role="group" aria-label="${label}">${puzzle().matrix.map((_, r) =>
-    `<button type="button" data-pick="${key}" data-row="${r}" aria-pressed="${ui[key] === r}"${off === r ? ' disabled' : ''}>R${r + 1}</button>`).join('')}</div></div>`;
-  const factor = label => `<div class="pick"><label for="factor">${label}</label><div><input id="factor" inputmode="none" autocomplete="off" maxlength="9" placeholder="−2 , 1/3"></div></div>`;
+  const pickers = (key, off) => puzzle().matrix.map((_, r) =>
+    `<button type="button" data-pick="${key}" data-row="${r}" aria-pressed="${ui[key] === r}"${off === r ? ' disabled' : ''}>R${r + 1}</button>`).join('');
+  const picker = (label, key, off) => `<div class="pick"><span>${label}</span><div role="group" aria-label="${label}">${pickers(key, off)}</div></div>`;
+  const factor = '<input id="factor" inputmode="none" autocomplete="off" maxlength="9" placeholder="−2" aria-label="המקדם">';
 
   const panel = () => `<form class="panel" id="ops">
     <div class="tabs">${[['add', 'הוספת כפולה'], ['scale', 'כפל שורה'], ['swap', 'החלפת שורות']].map(([k, t]) =>
       `<button type="button" data-kind="${k}" aria-pressed="${ui.k === k}">${t}</button>`).join('')}</div>
-    ${ui.k === 'add' ? picker('השורה שתשתנה', 'i') + picker('מוסיפים לה את', 'j', ui.i) + factor('כפול')
-      : ui.k === 'scale' ? picker('השורה שתשתנה', 'i') + factor('כופלים ב־')
+    ${ui.k === 'add' ? picker('משנים את', 'i') + `<div class="pick"><span>מוסיפים לה</span><div role="group" aria-label="מוסיפים לה">${factor}<b>·</b>${pickers('j', ui.i)}</div></div>`
+      : ui.k === 'scale' ? picker('משנים את', 'i') + `<div class="pick"><span>כופלים ב־</span><div>${factor}</div></div>`
       : picker('שורה אחת', 'i') + picker('שורה שנייה', 'j', ui.i)}
     <div class="acts"><button class="main" id="apply">ביצוע <bdi dir="ltr" id="formula"></bdi></button>
       <button type="button" class="line" id="undo"${game.cur.ops.length ? '' : ' disabled'}>ביטול פעולה</button></div>
@@ -112,9 +119,10 @@
   const preview = () => { const f = formula(ui); $('formula').textContent = f; $('apply').disabled = !f; };
 
   const rowsBoard = p => {
-    const mark = (i, j) => (game.cur.reduced ? 'done' : (i === ui.i ? 'to' : ui.k !== 'scale' && i === ui.j ? 'from' : ''));
-    return `<div class="rows"><div class="names">${p.matrix.map((_, r) => `<button type="button" data-pick="i" data-row="${r}" aria-label="בחירת שורה ${r + 1}">R${r + 1}</button>`).join('')}</div>
-      ${matrix(current(p), mark, p.type === 'homogeneous')}</div>`;
+    const choosing = game.cur.stage === 'rows';
+    const mark = i => (!choosing ? '' : i === ui.i ? 'to' : ui.k !== 'scale' && i === ui.j ? 'from' : '');
+    return `<div class="rows">${choosing ? `<div class="names">${p.matrix.map((_, r) => `<button type="button" data-pick="i" data-row="${r}" aria-label="בחירת שורה ${r + 1}">R${r + 1}</button>`).join('')}</div>` : ''}
+      ${matrix(current(p), mark, width(p))}</div>`;
   };
 
   const apply = () => {
@@ -125,36 +133,110 @@
     const A = M.rowOp(current(puzzle()), toOp(op));
     if (A.flat().some(x => Math.abs(x.n) > 9999 || x.d > 9999)) return say('המספרים גדולים מדי. נסו פעולה אחרת.');
     game.cur.ops.push(op); ui.c = '';
-    if (M.isRref(A)) {
-      if (puzzle().type === 'reduce') return finish(false);
-      game.cur.reduced = true;
-    }
     save(); render();
   };
 
-  /* ---------- Typed answers ---------- */
-  const answerBoard = p => (p.type === 'multiply'
-    ? `${matrix(p.a)}<span>·</span>${matrix(p.b)}<div class="new"><span>=</span>${inputs(p.answer.length, p.answer[0].length)}</div>`
-    : `<span>A =</span>${matrix(p.matrix)}<div class="new"><span>A⁻¹ =</span>${inputs(p.matrix.length, p.matrix.length)}</div>`);
-
-  const fields = () => [...app.querySelectorAll('.mx input')];
-  const check = () => {
-    const list = fields(), values = list.map(e => M.parse(e.value)), missing = values.findIndex(v => !v);
-    if (missing >= 0) {
-      list[missing].focus();
-      return say(list[missing].value ? 'יש תא שאינו מספר.' : 'יש עוד תאים ריקים.');
-    }
-    const want = puzzle().answer && puzzle().answer.flat();
-    if (want && values.every((v, i) => M.eq(v, want[i]))) return finish(false);
-    game.cur.errors++; save();
-    list.forEach((e, i) => { e.className = !want ? 'bad' : M.eq(values[i], want[i]) ? 'ok' : M.eq(values[i], M.neg(want[i])) ? 'sign' : 'bad'; });
-    say('עוד לא. תקנו את התאים המסומנים.');
-    (list.find(e => e.className !== 'ok') || list[0]).focus();
+  /* ---------- Solution space ---------- */
+  // Written as x = p + t·v + s·w. A homogeneous system has no p.
+  const parts = (p, params) => [...(p.type === 'reduce' ? ['p'] : []), ...['t', 's'].slice(0, params)];
+  // fill(part, row) returns the HTML of one entry.
+  const spaceForm = (p, params, fill) => {
+    if (params === 'none') return '<p class="flat">אין פתרון</p>';
+    const list = parts(p, params), rows = Array.from({ length: p.unknowns }, (_, r) => r);
+    if (!list.length) return '<p class="flat"><bdi dir="ltr">x = 0</bdi></p>';
+    return `<div class="space"><div class="mx vec">${rows.map(r => `<b>x${'₁₂₃₄'[r]}</b>`).join('')}</div><span>=</span>${list.map((part, i) =>
+      `${part === 'p' ? '' : `<span>${i ? '+ ' : ''}${part}</span>`}<div class="mx vec">${rows.map(r => fill(part, r, i)).join('')}</div>`).join('')}</div>`;
   };
-  const noInverse = () => {
-    if (!puzzle().answer) return finish(false);
-    game.cur.errors++; save();
-    say('למטריצה הזאת יש הופכית.');
+  const PART = { p: 'הפתרון הפרטי', t: 'הווקטור של t', s: 'הווקטור של s' };
+  const spacePanel = p => {
+    const { params } = game.cur;
+    return `<section class="panel"><p><b>כמה פרמטרים יש בפתרון?</b></p>
+      <div class="free">${[...(p.type === 'reduce' ? ['none'] : []), 0, 1, 2].map(k =>
+        `<button type="button" data-params="${k}" aria-pressed="${params === k}">${k === 'none' ? 'אין פתרון' : k}</button>`).join('')}</div>
+      ${params === null ? '' : spaceForm(p, params, (part, r, c) => input(`v-${part}-${r}`, r, c, `${PART[part]}, x${r + 1}`))}</section>`;
+  };
+  // The typed columns, as {part: vector}.
+  const typed = p => Object.fromEntries(parts(p, game.cur.params).map(part =>
+    [part, Array.from({ length: p.unknowns }, (_, r) => M.parse(game.cur.cells[`v-${part}-${r}`] || ''))]));
+  // Any correct way to write the solutions is accepted, so each column is judged as a whole.
+  const judge = p => {
+    const columns = typed(p), seen = [];
+    return Object.fromEntries(Object.entries(columns).map(([part, x]) => {
+      if (x.some(v => !v)) return [part, false];
+      if (part === 'p') return [part, M.satisfies(p.matrix, p.unknowns, x)];
+      const good = M.satisfies(p.matrix, p.unknowns, x, true) && M.rref([...seen, x]).rank === seen.length + 1;
+      if (good) seen.push(x);
+      return [part, good];
+    }));
+  };
+
+  /* ---------- סיימתי: nothing is judged before this ---------- */
+  const answerBoard = p => `${matrix(p.a)}<span>·</span>${matrix(p.b)}<div class="new"><span>=</span>${inputs(p.answer.length, p.answer[0].length)}</div>`;
+  const fields = () => [...app.querySelectorAll('.mx input')];
+  const wrong = text => { game.cur.errors++; save(); say(text); };
+  const filled = () => {
+    const bad = fields().find(e => !M.parse(e.value));
+    if (!bad) return true;
+    bad.focus();
+    say(bad.value ? 'יש תא שאינו מספר.' : 'יש עוד תאים ריקים.');
+    return false;
+  };
+
+  const checkMultiply = p => {
+    if (!filled()) return;
+    const want = p.answer.flat(), list = fields();
+    list.forEach((e, i) => { const v = M.parse(e.value); e.className = M.eq(v, want[i]) ? 'ok' : M.eq(v, M.neg(want[i])) ? 'sign' : 'bad'; });
+    const first = list.find(e => e.className !== 'ok');
+    if (!first) return finish(false);
+    wrong('עוד לא. תקנו את התאים המסומנים.');
+    first.focus();
+  };
+  const checkInverse = p => {
+    const n = p.matrix.length, A = current(p);
+    if (A.every((r, i) => r.slice(0, n).every((x, j) => M.eq(x, M.F(+(i === j)))))) return finish(false);
+    wrong('עוד לא. בצד שמאל צריכה להיות מטריצת היחידה.');
+  };
+  const checkSystem = p => {
+    const { params } = game.cur;
+    if (params === null) return say('בחרו קודם כמה פרמטרים יש בפתרון.');
+    if (!filled()) return;
+    const truth = M.solve(p.matrix, p.unknowns), count = params === (truth ? truth.basis.length : 'none');
+    const marks = count && truth ? judge(p) : {}, right = count && Object.values(marks).every(Boolean);
+    const reduced = M.isRref(current(p), p.unknowns);
+    if (right && reduced) return finish(false);
+    for (const e of fields()) { const good = marks[e.id.split('-')[1]]; e.className = good === undefined ? '' : good ? 'ok' : 'bad'; }
+    wrong([reduced ? '' : 'המטריצה עוד לא בצורה קנונית.',
+      right ? 'מרחב הפתרונות נכון.' : count ? 'תקנו את הווקטורים המסומנים.' : 'מספר הפרמטרים לא נכון.'].join(' ').trim());
+  };
+  const check = () => { const p = puzzle(); (isSystem(p) ? checkSystem : p.type === 'invert' ? checkInverse : checkMultiply)(p); };
+  const noInverse = () => (puzzle().answer ? wrong('למטריצה הזאת יש הופכית.') : finish(false));
+
+  const hint = () => {
+    if (!bank.hints) return;
+    const p = puzzle(), { cur } = game;
+    let text;
+    if (!isRows(p)) {
+      const want = p.answer.flat(), i = want.findIndex((x, t) => { const v = M.parse(cur.cells[`cell-${t}`] || ''); return !v || !M.eq(v, x); });
+      if (i < 0) text = 'כל התאים נכונים.';
+      else { cur.cells[`cell-${i}`] = M.fmt(want[i]); text = `מילאנו את שורה ${Math.floor(i / p.answer[0].length) + 1}, עמודה ${i % p.answer[0].length + 1}.`; }
+    } else if (cur.stage === 'rows') {
+      const op = M.rref(current(p), width(p)).ops[0];
+      text = op ? `נסו ${ltr(formula({ ...op, c: op.c && M.fmt(op.c) }))}` : 'אין מה לדרג יותר.';
+    } else {
+      const truth = M.solve(p.matrix, p.unknowns), count = truth ? truth.basis.length : 'none';
+      if (cur.params !== count) text = truth ? `מספר הפרמטרים הוא ${count}.` : 'למערכת אין פתרון.';
+      else {
+        const part = truth && Object.entries(judge(p)).find(([, good]) => !good);
+        if (!part) text = 'מה שכתבתם נכון.';
+        else {
+          (part[0] === 'p' ? truth.point : truth.basis['ts'.indexOf(part[0])]).forEach((x, r) => { cur.cells[`v-${part[0]}-${r}`] = M.fmt(x); });
+          text = `מילאנו את ${PART[part[0]]}.`;
+        }
+      }
+    }
+    cur.hints++;
+    setBank({ ...bank, hints: bank.hints - 1 });
+    save(); render(); say(`רמז: ${text}`, false);
   };
 
   /* ---------- Views ---------- */
@@ -163,15 +245,20 @@
     return `<li class="${s ? 'q' + quality(s) : now ? 'now' : ''}"${now ? ' aria-current="step"' : ''}>${NAMES[p.type]}</li>`;
   }).join('')}</ol>`;
 
-  const solvedBoard = p => {
+  const solvedBoard = (p, s) => {
     const done = () => 'done';
-    if (isRows(p)) return matrix(M.rref(p.matrix).R, done, p.type === 'homogeneous');
     if (p.type === 'multiply') return `${matrix(p.a)}<span>·</span>${matrix(p.b)}<div class="new"><span>=</span>${matrix(p.answer, done)}</div>`;
-    return `<span>A =</span>${matrix(p.matrix)}` + (p.answer ? `<div class="new"><span>A⁻¹ =</span>${matrix(p.answer, done)}</div>` : '');
+    if (p.type === 'invert') return p.answer ? matrix(M.rref(M.augment(p.matrix), width(p)).R, done, width(p)) : matrix(M.augment(p.matrix), undefined, width(p));
+    const truth = M.solve(p.matrix, p.unknowns);
+    // The player's own way of writing the solutions, unless they gave up.
+    const own = s.gaveUp || !truth ? truth && { p: truth.point, t: truth.basis[0], s: truth.basis[1] } : typed(p);
+    return `${matrix(s.gaveUp ? M.rref(p.matrix).R : current(p), done, width(p))}
+      <div class="new">${spaceForm(p, truth ? truth.basis.length : 'none', (part, r) => cell(own[part][r], 'done'))}</div>`;
   };
   const why = p => {
-    if (p.type === 'homogeneous') return p.free ? `משתנים חופשיים: ${p.free}` : 'אין משתנים חופשיים, ולכן יש רק הפתרון הטריוויאלי.';
-    if (p.type === 'invert' && !p.answer) return 'הדטרמיננטה היא 0, ולכן אין הופכית.';
+    if (isSystem(p) && !M.solve(p.matrix, p.unknowns)) return 'יש שורה שכל המקדמים בה 0 והאיבר החופשי שונה מ־0.';
+    if (p.type === 'homogeneous' && !M.solve(p.matrix, p.unknowns).basis.length) return 'יש רק הפתרון הטריוויאלי.';
+    if (p.type === 'invert') return p.answer ? `בצד ימין: ${ltr('A⁻¹')}` : 'הדטרמיננטה היא 0, ולכן אין הופכית.';
     return '';
   };
 
@@ -179,38 +266,43 @@
     const p = puzzle(), head = `${steps()}<section class="task"><h2>${NAMES[p.type]}</h2>`;
     if (game.phase === 'solved') {
       const s = game.splits[game.splits.length - 1], last = game.splits.length === puzzles.length;
-      app.innerHTML = `${head}</section><div class="board">${solvedBoard(p)}</div>
+      app.innerHTML = `${head}</section><div class="board">${solvedBoard(p, s)}</div>
         <div class="solved" role="status"><strong>${s.gaveUp ? 'זה הפתרון' : `נפתר תוך <bdi dir="ltr">${time(s.ms)}</bdi>`}</strong>${why(p) ? `<p>${why(p)}</p>` : ''}
         <button type="button" class="main play" id="next">${last ? 'לתוצאות' : 'לחידה הבאה'}</button>
         ${last ? '' : '<p class="note">השעון עצר. הוא ימשיך עם החידה הבאה.</p>'}</div>`;
       return $('next').focus({ preventScroll: true });
     }
-    const rows = isRows(p), asking = game.cur.reduced;
+    const system = isSystem(p), rows = isRows(p) && game.cur.stage === 'rows', space = system && !rows;
+    const typing = rows ? ui.k !== 'swap' : !space || parts(p, +game.cur.params || 0).length > 0 && game.cur.params !== null && game.cur.params !== 'none';
+    const finishButton = '<button type="button" class="main" id="check">סיימתי</button>';
     app.innerHTML = `${head}<p>${TASKS[p.type]}</p></section>
-      <div class="board">${rows ? rowsBoard(p) : answerBoard(p)}</div>
+      <div class="board">${isRows(p) ? rowsBoard(p) : answerBoard(p)}</div>
+      ${rows ? panel() : space ? spacePanel(p) : ''}
       <p class="say" id="say" role="status"></p>
-      ${asking ? `<section class="panel"><p><b>כמה משתנים חופשיים יש במערכת?</b></p><div class="free">${[0, 1, 2, 3].map(n => `<button type="button" data-free="${n}">${n}</button>`).join('')}</div></section>`
-        : rows ? panel()
-        : `<div class="acts"><button type="button" class="main" id="check">בדיקה</button>${p.type === 'invert' ? '<button type="button" class="line" id="none">אין הופכית</button>' : ''}</div>`}
-      ${asking || ui.k === 'swap' && rows ? '' : pad()}
-      <div class="foot"><button type="button" class="quiet" id="giveup">ויתור והצגת הפתרון</button></div>`;
-    if (rows && !asking) {
+      <div class="acts">${rows && system ? '<button type="button" class="main" id="to-space">למרחב הפתרונות</button>'
+        : finishButton + (space ? '<button type="button" class="line" id="to-rows">חזרה לדירוג</button>' : rows ? '<button type="button" class="line" id="none">אין הופכית</button>' : '')}</div>
+      ${typing ? pad() : ''}
+      <div class="foot">${bank.hints ? `<button type="button" class="quiet" id="hint">רמז (${bank.hints})</button>` : ''}<button type="button" class="quiet" id="giveup">ויתור והצגת הפתרון</button></div>`;
+    if (rows) {
       if ($('factor')) { $('factor').value = ui.c; $('factor').focus({ preventScroll: true }); }
       preview();
-    }
-    if (!rows) {
-      fields().forEach((e, i) => { e.value = game.cur.cells[i] || ''; });
-      (fields().find(e => !e.value) || $('check')).focus({ preventScroll: true });
+    } else {
+      fields().forEach(e => { e.value = game.cur.cells[e.id] || ''; });
+      const empty = fields().find(e => !e.value);
+      if (empty) empty.focus({ preventScroll: true });
     }
   };
 
-  const statsBox = () => {
-    const s = stats();
-    if (!s.played) return '';
-    const streak = s.last >= today() - 1 ? s.streak : 0;
-    return `<div class="stats">${[[s.best === null ? '–' : time(s.best), 'שיא'], [streak, 'רצף ימים'], [s.longest, 'רצף שיא'], [s.played, 'סיבובים']].map(([v, t]) =>
-      `<div><b>${v}</b><span>${t}</span></div>`).join('')}</div>`;
+  const prize = r => [r.points ? `${num(r.points)} נק׳` : '', r.hints ? (r.hints === 1 ? 'רמז' : `${r.hints} רמזים`) : '',
+    r.freezes ? (r.freezes === 1 ? 'הקפאת רצף' : `${r.freezes} הקפאות רצף`) : '',
+    r.item ? `${W.item(r.item).kind === 'skin' ? 'עיצוב' : 'סימני'} ${W.item(r.item).name}` : ''].filter(Boolean).join(' + ');
+  const daysText = n => (n === 1 ? 'עוד יום אחד' : `עוד ${n} ימים`);
+  const nextPrize = () => {
+    const streak = W.alive(bank, today()), r = W.REWARDS.find(x => x.days > streak);
+    return r ? `<p class="note">${daysText(r.days - streak)} ברצף: ${prize(r)}</p>` : '';
   };
+  const statsBox = () => (!bank.played ? '' : `<div class="stats">${[[bank.best === null ? '–' : time(bank.best), 'שיא'], [W.alive(bank, today()), 'רצף ימים'], [bank.longest, 'רצף שיא'], [bank.played, 'סיבובים']].map(([v, t]) =>
+    `<div><b>${v}</b><span>${t}</span></div>`).join('')}</div>`);
 
   const homeView = () => {
     const g = daily(), date = new Intl.DateTimeFormat('he-IL', { weekday: 'long', day: 'numeric', month: 'long' }).format(new Date());
@@ -220,8 +312,8 @@
       <p class="what">ארבע חידות מטריצות על זמן: דירוג, מערכת הומוגנית, כפל והופכית. מחר יהיו חדשות.</p></div>
       <button type="button" class="main play" id="play">${running ? 'המשך' : g ? 'לתוצאות של היום' : 'Play'}</button>
       ${running && g.phase === 'play' ? '<p class="note">התחלתם כבר היום, והשעון עדיין רץ.</p>' : ''}
-      ${running ? '' : '<button type="button" class="quiet" id="practice">סיבוב אימון עם חידות אקראיות</button>'}
-      ${statsBox()}`;
+      <div class="foot"><button type="button" class="quiet" id="to-shop">חנות ופרסים</button>${running ? '' : '<button type="button" class="quiet" id="practice">סיבוב אימון</button>'}</div>
+      ${statsBox()}${nextPrize()}`;
     $('play').onclick = () => {
       const saved = daily();
       if (!saved) return start(false);
@@ -231,19 +323,31 @@
   };
 
   const splitNote = (s, p) => [s.gaveUp ? 'ויתור' : s.errors === 1 ? 'טעות אחת' : s.errors ? `${s.errors} טעויות` : 'בלי טעויות',
-    isRows(p) && !s.gaveUp ? `${s.ops} פעולות שורה` : ''].filter(Boolean).join(', ');
-  const resultText = () => `Matrixle #${game.day}\n⏱ ${time(total())}  ${game.splits.map(s => SQUARES[quality(s)]).join('')}\n${location.href.split(/[?#]/)[0]}`;
+    isRows(p) && !s.gaveUp ? `${s.ops} פעולות שורה` : '',
+    s.hints === 1 ? 'רמז אחד' : s.hints ? `${s.hints} רמזים` : ''].filter(Boolean).join(', ');
+  const resultText = () => `Matrixle #${game.day}\n⏱ ${time(total())}  ${game.splits.map(s => W.item(bank.marks).marks[quality(s)]).join('')}${game.award ? `\n${num(game.award.earned)} נק׳, רצף ${game.award.streak}` : ''}\n${location.href.split(/[?#]/)[0]}`;
+
+  const awardBox = a => {
+    if (!a) return '';
+    const r = W.REWARDS.find(x => x.days === a.reward);
+    return `<section class="award">${a.earned
+      ? `<b>+${num(a.earned)}</b><p>נקודות</p><div class="sum" dir="ltr"><span><b>${num(W.LIMIT)} − ${num(a.seconds)}</b><small dir="rtl">שניות שנשארו</small></span><i>×</i><span><b>${a.correct}</b><small>תשובות נכונות</small></span><i>×</i><span><b>${a.streak}</b><small>ימי רצף</small></span></div>`
+      : `<p>${a.correct ? 'עברו 20 דקות, ולכן אין נקודות הפעם. הרצף נשמר.' : 'בלי תשובה נכונה אין נקודות, והרצף מתאפס.'}</p>`}
+      ${a.frozen ? '<p>הקפאת רצף הצילה את הרצף שלכם.</p>' : ''}
+      ${r ? `<p class="prize">פרס על ${r.days} ימים ברצף: ${prize(r)}</p>` : ''}</section>`;
+  };
 
   const resultsView = () => {
     const full = game.splits.every(s => !s.gaveUp), solved = game.splits.filter(s => !s.gaveUp).length;
     app.innerHTML = `<section class="total"><h2>${game.practice ? 'סיבוב אימון' : `סיבוב ${game.day}`}</h2><b>${time(total())}</b>
-      <p>${full ? 'כל ארבע החידות נפתרו.' : `נפתרו ${solved} מתוך 4, ולכן הזמן לא נכנס לשיא.`}</p></section>
+      <p>${full ? 'כל ארבע החידות נפתרו.' : `נפתרו ${solved} מתוך 4${game.practice ? '.' : ', ולכן הזמן לא נכנס לשיא.'}`}${game.practice ? ' באימון אין נקודות.' : ''}</p></section>
+      ${awardBox(game.award)}
       <ol class="splits">${puzzles.map((p, i) => { const s = game.splits[i]; return `<li><i class="q${quality(s)}"></i><span>${NAMES[p.type]}<small>${splitNote(s, p)}</small></span><b>${time(s.ms)}</b></li>`; }).join('')}</ol>
       <div class="ends">${game.practice
         ? '<button type="button" class="main" id="practice">עוד סיבוב אימון</button><button type="button" class="line" id="home">לעמוד הראשי</button>'
-        : '<button type="button" class="main" id="share">העתקת התוצאה</button><button type="button" class="line" id="practice">סיבוב אימון</button>'}</div>
+        : '<button type="button" class="main" id="share">העתקת התוצאה</button><button type="button" class="line" id="to-shop">חנות ופרסים</button>'}</div>
       <p class="say" id="say" role="status"></p>
-      ${game.practice ? '' : statsBox() + '<p class="total" id="until"></p>'}`;
+      ${game.practice ? '' : `${statsBox()}<div class="total">${nextPrize()}<p id="until"></p></div><div class="foot"><button type="button" class="quiet" id="practice">סיבוב אימון</button></div>`}`;
     $('practice').onclick = () => start(true);
     if ($('home')) $('home').onclick = goHome;
     if ($('share')) $('share').onclick = async () => {
@@ -252,6 +356,34 @@
     };
   };
   const goHome = () => { view = 'home'; render(); };
+
+  const shopView = () => {
+    const price = x => {
+      const owned = x.kind !== 'use' && W.owns(bank, x);
+      if (owned) return `<button type="button" class="line" data-use="${x.id}"${bank[x.kind] === x.id ? ' disabled' : ''}>${bank[x.kind] === x.id ? 'בשימוש' : 'בחירה'}</button>`;
+      if (x.days) return `<span class="note">פרס על ${x.days} ימים ברצף</span>`;
+      if (x.max && bank[x.id] >= x.max) return '<span class="note">יש לכם את המקסימום</span>';
+      return `<button type="button" class="main" data-buy="${x.id}"${W.canBuy(bank, x) ? '' : ' disabled'} aria-label="קניית ${x.name} ב־${num(x.price)} נקודות">${num(x.price)} נק׳</button>`;
+    };
+    const kind = k => W.ITEMS.filter(x => x.kind === k), streak = W.alive(bank, today());
+    app.innerHTML = `<section class="total"><h2>חנות ופרסים</h2><b>${num(bank.points)}</b><p>נקודות. צוברים אותן בסיבוב היומי: (1,200 פחות הזמן בשניות) × תשובות נכונות × ימי רצף.</p></section>
+      <p class="say" id="say" role="status"></p>
+      <section><h3>עזרים</h3><ul class="goods">${kind('use').map(x => `<li><span><b>${x.name}</b><small>${x.text} יש לכם ${bank[x.id]}.</small></span>${price(x)}</li>`).join('')}</ul></section>
+      <section><h3>עיצובים</h3><ul class="skins">${kind('skin').map(x => `<li><div class="swatch" data-skin="${x.id}" aria-hidden="true"><div class="mx"><span>1</span><span class="done">0</span><span class="to">−3</span><span>7</span></div></div><b>${x.name}</b>${price(x)}</li>`).join('')}</ul></section>
+      <section><h3>סימנים לתוצאה שמשתפים</h3><ul class="goods">${kind('marks').map(x => `<li><span><b>${x.name}</b> ${x.marks.join('')}</span>${price(x)}</li>`).join('')}</ul></section>
+      <section><h3>פרסים על רצף ימים</h3><ol class="goods track">${W.REWARDS.map(r => `<li class="${streak >= r.days ? 'got' : ''}"><b class="days">${r.days}</b><span>${prize(r)}</span><span class="note">${streak >= r.days ? 'הושג ברצף הזה' : daysText(r.days - streak)}</span></li>`).join('')}</ol>
+      <p class="note">הרצף גדל בכל יום שבו מסיימים את הסיבוב היומי עם תשובה נכונה אחת לפחות.</p></section>
+      <button type="button" class="line" id="home">לעמוד הראשי</button>`;
+    $('home').onclick = goHome;
+  };
+  const trade = (id, using) => {
+    const x = W.item(id);
+    if (using) setBank({ ...bank, [x.kind]: id });
+    else { if (!W.canBuy(bank, x)) return; setBank(W.buy(bank, id)); }
+    const y = scrollY;
+    render(); scrollTo(0, y);
+    say(using ? `${x.name}: בשימוש.` : `קניתם: ${x.name}.`, false);
+  };
 
   const tick = () => {
     if (view === 'play') clock.textContent = time(total());
@@ -265,8 +397,8 @@
   };
   const render = () => {
     app.className = view;
-    clock.hidden = view !== 'play';
-    ({ home: homeView, play: playView, results: resultsView })[view]();
+    clock.hidden = view !== 'play'; wallet.hidden = view === 'play';
+    ({ home: homeView, play: playView, results: resultsView, shop: shopView })[view]();
     tick();
   };
 
@@ -276,14 +408,15 @@
   app.addEventListener('input', e => {
     if (e.target.id === 'factor') { ui.c = e.target.value; preview(); return; }
     e.target.className = '';
-    game.cur.cells = fields().map(x => x.value); save();
+    game.cur.cells[e.target.id] = e.target.value; save();
   });
   app.addEventListener('submit', e => { e.preventDefault(); apply(); });
 
+  // Enter never checks an answer: after the last empty field it only moves to the finish button.
   const advance = () => {
     if (field.id === 'factor') return apply();
-    const empty = fields().find(e => !e.value);
-    if (empty) empty.focus(); else check();
+    const list = fields(), i = list.indexOf(field), empty = [...list.slice(i + 1), ...list.slice(0, i)].find(e => !e.value);
+    (empty || $('check')).focus();
   };
   // The keypad must not take focus away from the field.
   app.addEventListener('pointerdown', e => { if (e.target.closest('.pad')) e.preventDefault(); });
@@ -304,10 +437,11 @@
 
   app.addEventListener('keydown', e => {
     if (!e.target.matches('.mx input')) return;
-    const list = fields(), i = list.indexOf(e.target), p = puzzle(), cols = p.type === 'multiply' ? p.answer[0].length : p.matrix.length;
     if (e.key === 'Enter') { e.preventDefault(); return advance(); }
-    const step = { ArrowRight: 1, ArrowLeft: -1, ArrowDown: cols, ArrowUp: -cols }[e.key];
-    if (step && list[i + step]) { e.preventDefault(); list[i + step].focus(); }
+    const step = { ArrowRight: [0, 1], ArrowLeft: [0, -1], ArrowDown: [1, 0], ArrowUp: [-1, 0] }[e.key];
+    if (!step) return;
+    const to = app.querySelector(`.mx input[data-r="${+e.target.dataset.r + step[0]}"][data-c="${+e.target.dataset.c + step[1]}"]`);
+    if (to) { e.preventDefault(); to.focus(); }
   });
 
   app.addEventListener('click', e => {
@@ -316,17 +450,18 @@
     const d = b.dataset;
     if (d.key) return press(d.key);
     if (d.kind) { ui.k = d.kind; if (ui.i === ui.j) ui.j = ui.i ? 0 : 1; return render(); }
-    if (d.pick && !game.cur.reduced) {
+    if (d.pick) {
       const row = +d.row;
       if (d.pick === 'i' && row === ui.j) ui.j = ui.i !== row ? ui.i : +!row;
       ui[d.pick] = row;
       return render();
     }
-    if (d.free) {
-      if (+d.free === puzzle().free) return finish(false);
-      game.cur.errors++; save(); b.classList.add('bad'); b.disabled = true;
-      return say('לא נכון. ספרו את העמודות שאין בהן איבר מוביל.');
-    }
+    if (d.params) { game.cur.params = d.params === 'none' ? 'none' : +d.params; save(); return render(); }
+    if (d.buy) return trade(d.buy, false);
+    if (d.use) return trade(d.use, true);
+    if (b.id === 'to-shop') return goShop();
+    if (b.id === 'to-space' || b.id === 'to-rows') { game.cur.stage = b.id.slice(3); save(); return render(); }
+    if (b.id === 'hint') return hint();
     if (b.id === 'undo') { game.cur.ops.pop(); save(); return render(); }
     if (b.id === 'check') return check();
     if (b.id === 'none') return noInverse();
@@ -337,11 +472,14 @@
     }
   });
 
+  const goShop = () => { view = 'shop'; render(); scrollTo(0, 0); };
   $('logo').onclick = goHome;
+  wallet.onclick = goShop;
   $('help-open').onclick = () => $('help').showModal();
   $('help-close').onclick = () => $('help').close();
   // A tab left open overnight shows the new day when it comes back.
   document.addEventListener('visibilitychange', () => { if (!document.hidden && view === 'home') render(); });
   setInterval(tick, 250);
+  setBank(bank);
   render();
 }

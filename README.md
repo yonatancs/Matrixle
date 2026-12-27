@@ -2,12 +2,14 @@
 
 משחק יומי של מטריצות, ברוח Wordle: ארבע חידות חדשות בכל יום, זהות לכולם, על זמן.
 
-1. **דירוג מטריצה**: פעולות שורה עד לצורה המדורגת הקנונית.
-2. **מערכת הומוגנית**: דירוג, ואז כמה משתנים חופשיים יש.
+1. **דירוג מטריצה**: מערכת `(A|b)` עם `b ≠ 0`. מדרגים לצורה קנונית וכותבים את מרחב הפתרונות.
+2. **מערכת הומוגנית**: אותו דבר עם `b = 0`.
 3. **כפל מטריצות**.
-4. **מטריצה הופכית**, או ״אין הופכית״.
+4. **מטריצה הופכית**: מדרגים את `(A|I)`, או קובעים שאין הופכית.
 
-השעון רץ רק בזמן חידה ועוצר בין חידה לחידה. התוצאה, הרצף והשיא נשמרים בדפדפן.
+האתר בודק רק כשלוחצים ״סיימתי״. השעון רץ בזמן חידה ועוצר בין חידה לחידה.
+
+**נקודות:** `(1200 − שניות) × תשובות נכונות × ימי רצף`, ו־0 מ־20 דקות ומעלה. בחנות קונים בהן רמזים, הקפאות רצף ועיצובים. על רצף של 3, 7, 10, 20, 30, 50 ו־100 ימים מקבלים פרס. הכול נשמר בדפדפן.
 
 ## Running
 
@@ -17,8 +19,9 @@ To put it online with GitHub Pages: Settings → Pages → Deploy from a branch 
 
 ## Code
 
-- `js/math.js`: exact fractions, row operations, canonical form, inverse.
+- `js/math.js`: exact fractions, row operations, canonical form, inverse, solution spaces.
 - `js/puzzles.js`: generates a round from a seed. The daily seed is the player's local date, so no server is needed. Changing a generator changes the puzzles of every day.
+- `js/rewards.js`: points, streaks, streak rewards, shop items and prices.
 - `js/app.js`: the screens, the clock and the saved results.
 
 Tests (Node 20 or later):

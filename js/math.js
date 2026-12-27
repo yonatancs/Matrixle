@@ -38,28 +38,49 @@ globalThis.MatrixMath = (() => {
     return A;
   };
 
-  // Reduced row echelon form, with the pivot columns.
-  const rref = M => {
+  // Reduced row echelon form. Only the first `cols` columns are reduced, so an augmented
+  // matrix (A|b) can be brought to the point where its A part is canonical.
+  // Also returns the pivot columns and the row operations that lead there.
+  const rref = (M, cols = M[0].length) => {
     let A = toF(M), r = 0;
-    const pivots = [];
-    for (let c = 0; c < A[0].length && r < A.length; c++) {
-      const p = A.findIndex((row, i) => i >= r && row[c].n);
+    const pivots = [], ops = [];
+    const run = op => { ops.push(op); A = rowOp(A, op); };
+    for (let c = 0; c < cols && r < A.length; c++) {
+      const unit = A.findIndex((row, i) => i >= r && Math.abs(row[c].n) === 1 && row[c].d === 1);
+      const p = unit >= 0 ? unit : A.findIndex((row, i) => i >= r && row[c].n);
       if (p < 0) continue;
-      if (p !== r) A = rowOp(A, { k: 'swap', i: p, j: r });
-      A = rowOp(A, { k: 'scale', i: r, c: div(F(1), A[r][c]) });
-      for (let i = 0; i < A.length; i++) if (i !== r && A[i][c].n) A = rowOp(A, { k: 'add', i, j: r, c: neg(A[i][c]) });
+      if (p !== r) run({ k: 'swap', i: r, j: p });
+      if (!eq(A[r][c], F(1))) run({ k: 'scale', i: r, c: div(F(1), A[r][c]) });
+      for (let i = 0; i < A.length; i++) if (i !== r && A[i][c].n) run({ k: 'add', i, j: r, c: neg(A[i][c]) });
       pivots.push(c); r++;
     }
-    return { R: A, pivots, rank: r };
+    return { R: A, pivots, ops, rank: r };
   };
-  const isRref = M => eqM(toF(M), rref(M).R);
+  const left = (M, cols) => toF(M).map(r => r.slice(0, cols));
+  const isRref = (M, cols = M[0].length) => { const A = left(M, cols); return eqM(A, rref(A).R); };
 
+  const augment = M => M.map((r, i) => [...r, ...r.map((_, j) => (i === j ? 1 : 0))]);
   // Inverse, or null when the matrix is singular.
   const inverse = M => {
-    const n = M.length;
-    const { R, pivots } = rref(M.map((r, i) => [...r, ...r.map((_, j) => (i === j ? 1 : 0))]));
-    return pivots[n - 1] === n - 1 ? R.map(r => r.slice(n)) : null;
+    const n = M.length, { R, rank } = rref(augment(M), n);
+    return rank === n ? R.map(r => r.slice(n)) : null;
   };
 
-  return { F, add, mul, div, neg, eq, parse, fmt, toF, eqM, mulM, rowOp, rref, isRref, inverse };
+  // Solutions of an augmented system with n unknowns: null when there are none,
+  // otherwise a particular solution and a basis of the homogeneous solutions.
+  const solve = (M, n) => {
+    const { R, pivots } = rref(M);
+    if (pivots.includes(n)) return null;
+    const at = (c, sign) => Array.from({ length: n }, (_, x) => {
+      const row = pivots.indexOf(x);
+      return row >= 0 ? (sign < 0 ? neg(R[row][c]) : R[row][c]) : F(+(x === c));
+    });
+    const free = Array.from({ length: n }, (_, x) => x).filter(x => !pivots.includes(x));
+    return { point: at(n, 1), basis: free.map(c => at(c, -1)) };
+  };
+  // Does A·x equal b (or 0, for a direction)?
+  const satisfies = (M, n, x, homogeneous) => toF(M).every(r =>
+    eq(x.reduce((s, v, j) => add(s, mul(r[j], v)), F(0)), homogeneous ? F(0) : r[n]));
+
+  return { F, add, mul, div, neg, eq, parse, fmt, toF, eqM, mulM, rowOp, rref, isRref, augment, inverse, solve, satisfies };
 })();
