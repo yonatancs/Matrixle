@@ -1,5 +1,5 @@
 {
-  const M = globalThis.MatrixMath, P = globalThis.MatrixPuzzles, W = globalThis.MatrixRewards, A = globalThis.MatrixAccount, D = globalThis.MatrixDuel;
+  const M = globalThis.MatrixMath, P = globalThis.MatrixPuzzles, W = globalThis.MatrixRewards, A = globalThis.MatrixAccount, D = globalThis.MatrixDuel, V = globalThis.MatrixAvatar;
   const $ = id => document.getElementById(id);
   const app = $('app'), clock = $('clock'), wallet = $('wallet');
 
@@ -610,10 +610,21 @@
   const prize = r => [r.points ? `${num(r.points)} נק׳` : '', r.hints ? (r.hints === 1 ? 'רמז' : `${r.hints} רמזים`) : '',
     r.freezes ? (r.freezes === 1 ? 'הקפאת רצף' : `${r.freezes} הקפאות רצף`) : '',
     r.item ? `${W.item(r.item).kind === 'skin' ? 'עיצוב' : 'סימני'} ${W.item(r.item).name}` : ''].filter(Boolean).join(' + ');
+  // The avatar shows the streak. It sleeps when there is none, and waits until today's round is done.
+  const outfit = (streak = W.alive(bank, today())) => ({ ...bank, streak });
+  const mood = () => (!W.alive(bank, today()) ? 'asleep' : bank.last >= today() ? 'happy' : 'waiting');
+  const avatar = (look = outfit(), how = mood()) => V.draw(look, { mood: how, label: `אווטאר: ${how === 'asleep' ? 'ישן' : V.stage(look.streak).name}, רצף של ${look.streak}` });
+  const grown = days => V.STAGES.some(x => x.days === days);
   const daysText = n => (n === 1 ? 'עוד יום אחד' : `עוד ${n} ימים`);
   const nextPrize = () => {
     const streak = W.alive(bank, today()), r = W.REWARDS.find(x => x.days > streak);
-    return r ? `<p class="note">${daysText(r.days - streak)} ברצף: ${prize(r)}</p>` : '';
+    return r ? `<p class="note">${daysText(r.days - streak)} ברצף: ${prize(r)}${grown(r.days) ? ', והאווטאר גדל' : ''}</p>` : '';
+  };
+  const petBox = () => {
+    const streak = W.alive(bank, today()), how = mood();
+    const text = how === 'asleep' ? `<b>${bank.played ? 'הרצף נגמר, והאווטאר נרדם' : 'האווטאר שלכם עוד ישן'}</b><span>הוא מתעורר כשמסיימים את הסיבוב היומי עם תשובה נכונה אחת לפחות.</span>`
+      : `<b>${V.stage(streak).name}, ${streak === 1 ? 'יום אחד' : `${streak} ימים`} ברצף</b><span>${how === 'happy' ? 'הסיבוב של היום מאחוריכם. נתראה מחר.' : 'מחכה לסיבוב של היום, כדי שהרצף לא ייגמר.'}</span>`;
+    return `<div class="pet"><button type="button" id="to-avatar" aria-label="להלבשת האווטאר">${avatar()}</button><div>${text}<button type="button" class="quiet" data-shelf="avatar">להלביש ולצבוע</button></div></div>`;
   };
   const statsBox = () => (!bank.played ? '' : `<div class="stats">${[[bank.best === null ? '–' : time(bank.best), 'שיא'], [W.alive(bank, today()), 'רצף ימים'], [bank.longest, 'רצף שיא'], [bank.played, 'סיבובים']].map(([v, t]) =>
     `<div><b>${v}</b><span>${t}</span></div>`).join('')}</div>`);
@@ -623,7 +634,8 @@
     const running = g && g.phase !== 'done';
     app.innerHTML = `<h1 class="mx hero" aria-label="Matrixle">${[...'MATRIXLE'].map((c, i) => `<span class="${['b', '', 'g', '', '', 'y', '', 'g'][i]}" aria-hidden="true">${c}</span>`).join('')}</h1>
       <div><p class="day">סיבוב ${today()}, ${date}</p>
-      <p class="what">ארבע חידות מטריצות על זמן: דירוג, מערכת הומוגנית, כפל והופכית. מחר יהיו חדשות.</p></div>
+      ${bank.played ? '' : '<p class="what">ארבע חידות מטריצות על זמן: דירוג, מערכת הומוגנית, כפל והופכית. מחר יהיו חדשות.</p>'}</div>
+      ${petBox()}
       <button type="button" class="main play" id="play">${running ? 'המשך' : g ? 'לתוצאות של היום' : 'Play'}</button>
       ${running && g.phase === 'play' ? '<p class="note">התחלתם כבר היום, והשעון עדיין רץ.</p>' : ''}
       <div class="ends">${A.available ? `<button type="button" class="line" id="to-duel">${match ? 'חזרה ל־1V1' : '1V1'}</button>` : ''}<button type="button" class="line" id="to-hard">תרגילי אימון</button><button type="button" class="line" id="to-learn">למידה</button><button type="button" class="line" id="to-shop">חנות ופרסים</button></div>
@@ -651,7 +663,8 @@
   const awardBox = a => {
     if (!a) return '';
     const r = W.REWARDS.find(x => x.days === a.reward);
-    return `<section class="award">${a.earned
+    const pet = `<div class="stand">${avatar(outfit(a.streak), a.streak ? 'happy' : 'asleep')}</div>${a.streak && grown(a.streak) ? `<p class="prize first">${a.streak === 1 ? 'האווטאר התעורר!' : `האווטאר גדל: ${V.stage(a.streak).name}`}</p>` : ''}`;
+    return `<section class="award">${pet}${a.earned
       ? `<b>+${num(a.earned)}</b><p>נקודות</p><div class="sum" dir="ltr"><span><b>${num(a.limit || W.LIMITS.computer)} − ${num(a.seconds)}</b><small dir="rtl">שניות שנשארו</small></span><i>×</i><span><b>${a.correct}</b><small>תשובות נכונות</small></span><i>×</i><span><b>${a.streak}</b><small>ימי רצף</small></span></div>`
       : `<p>${a.correct ? `עברו ${(a.limit || W.LIMITS.computer) / 60} דקות, ולכן אין נקודות הפעם. הרצף נשמר.` : 'בלי תשובה נכונה אין נקודות, והרצף מתאפס.'}</p>`}
       ${a.frozen ? '<p>הקפאת רצף הצילה את הרצף שלכם.</p>' : ''}
@@ -691,6 +704,10 @@
   };
   const goHome = () => { view = 'home'; render(); };
 
+  // The shop has three shelves. The avatar's is divided again, by what is worn.
+  const SHELVES = { avatar: 'אווטאר', goods: 'עזרים ועיצובים', prizes: 'פרסים' };
+  const RACKS = { color: 'צבע', hat: 'כובעים', face: 'פנים', clothes: 'בגדים', hold: 'ביד' };
+  let shelf = 'avatar', rack = 'color';
   const shopView = () => {
     const price = x => {
       const owned = x.kind !== 'use' && W.owns(bank, x);
@@ -700,13 +717,22 @@
       return `<button type="button" class="main" data-buy="${x.id}"${W.canBuy(bank, x) ? '' : ' disabled'} aria-label="קניית ${x.name} ב־${num(x.price)} נקודות">${num(x.price)} נק׳</button>`;
     };
     const kind = k => W.ITEMS.filter(x => x.kind === k), streak = W.alive(bank, today());
-    app.innerHTML = `<section class="total"><h2>חנות ופרסים</h2><b>${num(bank.points)}</b><p>נקודות. צוברים אותן באתגר היומי: השניות שנשארו × תשובות נכונות × ימי רצף. גם תרגילי אימון מוסיפים קצת.</p></section>
+    const choice = (name, all, now) => Object.entries(all).map(([k, t]) => `<button type="button" data-${name}="${k}" aria-pressed="${k === now}">${t}</button>`).join('');
+    const shelves = {
+      avatar: () => `<div class="stand">${avatar()}</div><p class="note once">${streak ? `${V.stage(streak).name}, רצף של ${streak}. ` : ''}${V.STAGES.find(x => x.days > streak) ? `האווטאר גדל ברצף של ${V.STAGES.filter(x => x.days > Math.max(1, streak)).map(x => x.days).join(', ').replace(/, (\d+)$/, ' ו־$1')} ימים.` : 'הגעתם לשלב הכי גבוה.'}</p>
       <p class="say" id="say" role="status"></p>
+      <div class="modes racks" role="group" aria-label="מה לובשים">${choice('rack', RACKS, rack)}</div>
+      <ul class="skins wear">${kind(rack).map(x => `<li>${V.draw({ ...bank, [rack]: x.id }, { plain: true, mood: 'happy' })}<b>${x.name}</b>${price(x)}</li>`).join('')}</ul>`,
+      goods: () => `<p class="say" id="say" role="status"></p>
       <section><h3>עזרים</h3><ul class="goods">${kind('use').map(x => `<li><span><b>${x.name}</b><small>${x.text} יש לכם ${bank[x.id]}.</small></span>${price(x)}</li>`).join('')}</ul></section>
       <section><h3>עיצובים</h3><ul class="skins">${kind('skin').map(x => `<li><div class="swatch" data-skin="${x.id}" aria-hidden="true"><div class="mx"><span>1</span><span class="done">0</span><span class="to">−3</span><span>7</span></div></div><b>${x.name}</b>${price(x)}</li>`).join('')}</ul></section>
-      <section><h3>סימנים לתוצאה שמשתפים</h3><ul class="goods">${kind('marks').map(x => `<li><span><b>${x.name}</b> ${x.marks.join('')}</span>${price(x)}</li>`).join('')}</ul></section>
-      <section><h3>פרסים על רצף ימים</h3><ol class="goods track">${W.REWARDS.map(r => `<li class="${streak >= r.days ? 'got' : ''}"><b class="days">${r.days}</b><span>${prize(r)}</span><span class="note">${streak >= r.days ? 'הושג ברצף הזה' : daysText(r.days - streak)}</span></li>`).join('')}</ol>
-      <p class="note">הרצף גדל בכל יום שבו מסיימים את הסיבוב היומי עם תשובה נכונה אחת לפחות.</p></section>
+      <section><h3>סימנים לתוצאה שמשתפים</h3><ul class="goods">${kind('marks').map(x => `<li><span><b>${x.name}</b> ${x.marks.join('')}</span>${price(x)}</li>`).join('')}</ul></section>`,
+      prizes: () => `<section><h3>פרסים על רצף ימים</h3><ol class="goods track">${W.REWARDS.map(r => `<li class="${streak >= r.days ? 'got' : ''}"><b class="days">${r.days}</b><span>${prize(r)}${grown(r.days) ? `<small>האווטאר: ${V.stage(r.days).name}</small>` : ''}</span><span class="note">${streak >= r.days ? 'הושג ברצף הזה' : daysText(r.days - streak)}</span></li>`).join('')}</ol>
+      <p class="note">הרצף גדל בכל יום שבו מסיימים את הסיבוב היומי עם תשובה נכונה אחת לפחות.</p></section>`,
+    };
+    app.innerHTML = `<section class="total"><h2>חנות ופרסים</h2><b>${num(bank.points)}</b><p>נקודות. צוברים אותן באתגר היומי: השניות שנשארו × תשובות נכונות × ימי רצף. גם תרגילי אימון מוסיפים קצת.</p></section>
+      <div class="tabs" role="group" aria-label="מדפים">${choice('shelf', SHELVES, shelf)}</div>
+      ${shelves[shelf]()}
       <button type="button" class="line" id="home">לעמוד הראשי</button>`;
     $('home').onclick = goHome;
   };
@@ -737,9 +763,10 @@
   };
 
   /* ---------- 1V1 ---------- */
-  // match: {host, id, side, foe, state, at, mode, kind, seed, mine, theirs, unsent}, or null. host and
+  // match: {host, id, side, foe, foeLook, state, at, mode, kind, seed, mine, theirs, unsent}, or null. host and
   //   id name the record on the server, mine and theirs are {ms, gaveUp, left} once known.
   let match = null, invites = [], due = 0, asking = false, active = Date.now(), closed = false, count = 0;
+  const myLook = () => V.pack(outfit());
   const setMatch = m => { match = m; if (m) store.set('match', m); else { store.drop('match'); store.drop('duel'); } };
   // At sign-in and when the page opens: find a match in progress, and let others find this name.
   const meet = () => {
@@ -757,6 +784,7 @@
     const round = g && g.seed !== m.seed;
     if (round) m = { ...m, ...g, mine: null, theirs: null, unsent: false };
     m.theirs = D.result(other) || (d.state === 'left' && m.seed ? { ms: 0, gaveUp: false, left: true } : round ? null : m.theirs || null);
+    m.foeLook = D.look(m.side === 'host' ? d.guestResult : d.game) || m.foeLook || '';
     if (JSON.stringify(m) === before) return;
     setMatch(m);
     if (round && inDuel() && !document.hidden) return countdown();
@@ -765,7 +793,7 @@
     notice();
   };
   const track = async () => {
-    const m = match, d = await D.look(who, m.host, m.id);
+    const m = match, d = await D.fetch(who, m.host, m.id);
     if (match === null || match.id !== m.id) return;
     if (!d || (m.at && Date.now() - m.at > 6 * 36e5)) { setMatch(null); flash = 'המשחק נסגר.'; if (inDuel()) { view = 'duel'; render(); } return; }
     take(d);
@@ -776,7 +804,7 @@
     const d = await D.change(who, m.host, m.id, x => ((D.game(x.game) || {}).seed === m.seed ? { [key]: JSON.stringify(m.mine) } : null));
     if (match && match.id === m.id && match.seed === m.seed) { setMatch({ ...match, unsent: false }); if (d) take(d); }
   };
-  const report = result => { setMatch({ ...match, mine: { ...result, left: false }, unsent: true }); send().catch(() => { /* track() sends it again */ }); };
+  const report = result => { setMatch({ ...match, mine: { ...result, left: false, look: myLook() }, unsent: true }); send().catch(() => { /* track() sends it again */ }); };
 
   // Asks the server every so often, and only while someone is here: often in a match, less for
   // invitations. Stays out of the daily round.
@@ -785,10 +813,11 @@
     if (match && match.state === 'invited' && !match.late && Date.now() - match.at > D.FRESH) { setMatch({ ...match, late: true }); if (view === 'duel') render(); }
     const live = match && !match.late && ['invited', 'accepted', 'playing'].includes(match.state), waiting = live && !(match.mine && match.theirs), own = live && (inDuel() || waiting);
     const user = who, pause = document.hidden ? 30e3 : !live || !inDuel() ? 15e3 : waiting ? 2500 : 5000;
-    asking = true;
+    // Set before asking, so that whoever sets it to 0 meanwhile is heard.
+    asking = true; due = Date.now() + pause;
     // Two players may invite each other, so invitations are also looked for while waiting for an answer.
     Promise.all([own && track(), (!own || match.state === 'invited') && D.incoming(user).then(list => { if (who === user) { invites = list; notice(); } })])
-      .then(() => { due = Date.now() + pause; }, e => { closed = e.code === 'denied' || e.code === 'signin'; due = Date.now() + (e.code === 'busy' ? 120e3 : pause * 2); })
+      .catch(e => { closed = e.code === 'denied' || e.code === 'signin'; due = Date.now() + (e.code === 'busy' ? 120e3 : pause * 2); })
       .then(() => { asking = false; });
   };
 
@@ -809,10 +838,10 @@
     b.disabled = true;
     try {
       if (join && match) await quit();
-      const d = await D.change(user, call.host, call.id, x => (x.state === 'invited' ? { state: join ? 'accepted' : 'declined' } : null));
+      const d = await D.change(user, call.host, call.id, x => (x.state === 'invited' ? { state: join ? 'accepted' : 'declined', ...(join ? { guestResult: JSON.stringify({ look: myLook() }) } : {}) } : null));
       invites = invites.filter(x => x !== call);
       if (join && who === user) {
-        if (d && d.state === 'accepted') setMatch({ host: call.host, id: call.id, side: 'guest', foe: call.name, state: 'accepted', at: Date.now() });
+        if (d && d.state === 'accepted') setMatch({ host: call.host, id: call.id, side: 'guest', foe: call.name, foeLook: D.look(call.game), state: 'accepted', at: Date.now() });
         else flash = 'ההזמנה כבר לא בתוקף.';
         openDuel();
       }
@@ -846,7 +875,7 @@
     const name = $('rival').value, b = $('invite'), user = who;
     if (!A.clean(name)) return say(PROBLEMS.name);
     b.disabled = true; say('רק רגע…', false);
-    try { const m = await D.invite(user, name); if (who !== user) return; typedFoe = ''; setMatch(m); due = 0; if (view === 'duel') render(); }
+    try { const m = await D.invite(user, name, myLook()); if (who !== user) return; typedFoe = ''; setMatch(m); due = 0; if (view === 'duel') render(); }
     catch (e) {
       if (!b.isConnected) return;
       b.disabled = false;
@@ -857,7 +886,7 @@
     const m = match, game = { mode, kind: Math.random() < 0.5 ? 'reduce' : 'homogeneous', seed: `duel-${m.id}-${Date.now().toString(36)}` };
     app.querySelectorAll('[data-match]').forEach(b => { b.disabled = true; });
     try {
-      const d = await D.change(who, m.host, m.id, x => (x.state === 'left' ? null : { state: 'playing', game: JSON.stringify(game), hostResult: '', guestResult: '' }));
+      const d = await D.change(who, m.host, m.id, x => (x.state === 'left' ? null : { state: 'playing', game: JSON.stringify({ ...game, look: myLook() }), hostResult: '', guestResult: '' }));
       if (match && match.id === m.id) { if (d) take(d); else await track(); }
     } catch { if (view === 'duel') { render(); say('אין חיבור לשרת. נסו שוב.'); } }
   };
@@ -884,7 +913,9 @@
       return;
     }
     const foe = nick(m.foe);
-    if (count) { app.innerHTML = `<section class="total"><h2>1V1 מול ${foe}</h2><p>${NAMES[m.kind]}, ${MODES[m.mode]}</p><b role="status">${count}</b></section>`; return; }
+    // Both avatars. good and foeGood: whether each one is happy.
+    const versus = (good = true, foeGood = true) => { const theirs = V.unpack(m.foeLook), how = ok => (ok ? 'happy' : 'waiting'); return `<div class="versus"><div>${avatar(outfit(), how(good))}<b>אתם</b></div><i>VS</i><div>${avatar(theirs, how(foeGood))}${foe}</div></div>`; };
+    if (count) { app.innerHTML = `${versus()}<section class="total"><h2>1V1 מול ${foe}</h2><p>${NAMES[m.kind]}, ${MODES[m.mode]}</p><b role="status">${count}</b></section>`; return; }
     if (m.state === 'invited') {
       const { late } = m;
       app.innerHTML = head(late ? 'אין תשובה' : 'ההזמנה נשלחה', late ? `לא הגיעה תשובה מ־${foe}.` : `מחכים לתשובה מ־${foe}. כשהאתר פתוח שם, ההזמנה מופיעה תוך כמה שניות.`) + (late ? '' : '<p class="wait" aria-hidden="true"><i></i><i></i><i></i></p>') + out(late ? 'הזמנה חדשה' : 'ביטול ההזמנה');
@@ -893,11 +924,11 @@
       const row = (name, r) => `<li><i class="q${r ? (r.gaveUp || r.left ? 2 : 0) : ''}"></i><span>${name}</span><b dir="${r && !r.gaveUp && !r.left ? 'ltr' : 'rtl'}">${!r ? 'עוד באמצע' : r.left ? 'יציאה' : r.gaveUp ? 'ויתור' : secs(r.ms)}</b></li>`;
       const won = m.theirs && D.compare(m.mine, m.theirs), solved = r => !r.gaveUp && !r.left;
       const title = !m.theirs ? (solved(m.mine) ? 'סיימתם!' : 'ויתרתם') : won > 0 ? 'ניצחתם!' : won < 0 ? 'הפסדתם הפעם' : solved(m.mine) ? 'תיקו' : 'אף אחד לא פתר';
-      app.innerHTML = `${head(title, m.theirs ? `${NAMES[m.kind]}, ${MODES[m.mode]}` : `מחכים ל־${foe}.`)}
+      app.innerHTML = `${m.theirs ? versus(won >= 0, won <= 0) : ''}${head(title, m.theirs ? `${NAMES[m.kind]}, ${MODES[m.mode]}` : `מחכים ל־${foe}.`)}
         <ol class="splits">${row('אתם', m.mine)}${row(foe, m.theirs)}</ol>
         ${!m.theirs ? '' : m.state === 'left' ? `<p class="note once">${foe} כבר לא במשחק.</p>` : m.side === 'host' ? `<section><h3>עוד משחק?</h3>${ways()}</section>` : `<p class="note once">עוד משחק? הבחירה אצל ${foe}, והמשחק יתחיל כאן לבד.</p>`}${line}${out(m.state === 'left' ? 'הזמנה חדשה' : undefined)}`;
     } else if (m.state === 'left') app.innerHTML = head('המשחק נגמר', `${foe} כבר לא במשחק.`) + out('הזמנה חדשה');
-    else if (m.state === 'accepted') app.innerHTML = (m.side === 'host' ? head(`${foe} במשחק`, 'איך פותרים? הבחירה היא לשניכם, והשעון מתחיל אחרי שלוש שניות.') + ways() : head(`1V1 מול ${foe}`, `מחכים לבחירה של ${foe}: מחשב, ידני או דף ועט.`) + '<p class="wait" aria-hidden="true"><i></i><i></i><i></i></p>') + line + out();
+    else if (m.state === 'accepted') app.innerHTML = versus() + (m.side === 'host' ? head(`${foe} במשחק`, 'איך פותרים? הבחירה היא לשניכם, והשעון מתחיל אחרי שלוש שניות.') + ways() : head(`1V1 מול ${foe}`, `מחכים לבחירה של ${foe}: מחשב, ידני או דף ועט.`) + '<p class="wait" aria-hidden="true"><i></i><i></i><i></i></p>') + line + out();
     else app.innerHTML = head(`1V1 מול ${foe}`, 'רק רגע…') + out();
   };
 
@@ -1003,6 +1034,9 @@
     if (b.id === 'next-step') return nextStep();
     if (b.id === 'to-hard') { view = 'hard'; render(); return scrollTo(0, 0); }
     if (d.params) { game.cur.params = d.params === 'none' ? 'none' : +d.params; save(); return render(); }
+    if (b.id === 'to-avatar') { shelf = 'avatar'; return goShop(); }
+    if (d.shelf) { shelf = d.shelf; if (view !== 'shop') return goShop(); render(); return refocus(`[data-shelf=${shelf}]`); }
+    if (d.rack) { rack = d.rack; render(); return refocus(`[data-rack=${rack}]`); }
     if (d.buy) return trade(d.buy, false);
     if (d.use) return trade(d.use, true);
     if (d.choose) return start({ mode: d.choose, seed: `matrixle-${today()}` });
@@ -1023,6 +1057,8 @@
     }
   });
 
+  // After a redraw, back to the button that was pressed, at the same place on the page.
+  const refocus = selector => app.querySelector(selector).focus({ preventScroll: true });
   const goShop = () => { view = 'shop'; render(); scrollTo(0, 0); };
   $('logo').onclick = goHome;
   wallet.onclick = goShop;
@@ -1044,8 +1080,7 @@
   // The first visit starts with the account screen, which can be skipped.
   if (A.available && !who && !device.get('guest') && !bank.played && !store.get('game')) view = 'account';
   store.set('stats', bank);
-  grant();
   meet();
   render();
-  sync();
+  sync().then(() => { if (!trouble) grant(); });
 }

@@ -194,6 +194,21 @@ input {
 .tabs.two { grid-template-columns: 1fr 1fr }
 .who { display: grid; justify-items: center; gap: 2px; background: var(--paper) }
 
+/* The avatar, cut out like a sticker so that it stands out on every design */
+.avatar { display: block; width: 100%; height: auto; overflow: visible; filter: drop-shadow(1.5px 0 #fff) drop-shadow(-1.5px 0 #fff) drop-shadow(0 1.5px #fff) drop-shadow(0 -1.5px #fff) drop-shadow(0 2px 2px #14213f40) }
+.avatar text { font: 700 18px Assistant, Arial, sans-serif; direction: ltr }
+.pet { display: grid; grid-template-columns: 136px 1fr; align-items: center; gap: 4px 14px; width: min(100%, 420px); text-align: start; background: var(--paper) }
+.pet #to-avatar { padding: 6px 0 }
+.pet b, .pet span { display: block }
+.pet b { font: 700 19px/1.25 var(--hand) }
+.pet span { margin-top: 4px; font-size: 15px; line-height: 1.35; color: var(--soft) }
+.pet .quiet { padding-inline: 0 }
+.stand { width: min(56%, 200px); justify-self: center; padding-top: 6px }
+.versus { display: grid; grid-template-columns: 1fr auto 1fr; align-items: end; gap: 8px; text-align: center }
+.versus .avatar { max-width: 150px; margin: auto }
+.versus b { font: 700 18px/1.2 var(--hand); overflow-wrap: anywhere }
+.versus i { align-self: center; font: 700 24px/1 var(--hand); color: var(--pen) }
+
 /* 1V1 */
 .notice { position: sticky; top: 0; z-index: 2; display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 6px 10px; padding: 8px 16px; background: var(--sign); color: #14213f }
 .notice .line { background: none; border-color: #14213f; color: #14213f }
@@ -201,6 +216,14 @@ input {
 .duel .play { justify-self: center }
 .wait { display: flex; justify-content: center; gap: 10px }
 .wait i { width: 14px; height: 14px; border-radius: 3px; background: var(--fill) }
+
+.racks { margin: 0; gap: 6px }
+.racks button { max-width: none }
+.skins.wear { grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 8px }
+.wear .avatar { max-width: 112px }
+.wear b { font-size: 16px; line-height: 1.2; min-height: 2.4em; display: grid; align-items: center }
+.skins.wear button { min-width: 0; width: 100%; padding-inline: 2px }
+.skins.wear .line { font-size: 16px }
 
 /* Lessons */
 .crumb { display: flex; justify-content: space-between; align-items: center; color: var(--soft); font-size: 15px; background: var(--paper) }
@@ -301,6 +324,12 @@ input {
   .acts .line { padding-inline: 10px }
 }
 
+@media (max-width: 350px) {
+  header { padding-inline: 10px; gap: 4px }
+  .logo, #help-open { font-size: 14px; padding-inline: 0 }
+  .wallet { font-size: 13px; padding-inline: 6px }
+}
+
 /* Results */
 .total { text-align: center }
 .total > b { display: block; font: 700 clamp(64px, 22vw, 112px)/1.05 var(--hand); direction: ltr; color: var(--pen) }
@@ -324,6 +353,7 @@ input {
 .sum b, .sum i { font: 700 21px/1 var(--hand); white-space: nowrap }
 .sum small { font-size: 14px; line-height: 1.2 }
 .prize { font-weight: 700; border-top: 2px solid #14213f; padding-top: 8px; margin-top: 4px }
+.prize.first { border: 0; padding: 0; font: 700 22px/1.2 var(--hand) }
 h3 { margin: 0 0 8px; font: 700 21px/1.2 var(--hand) }
 .goods { background: var(--cell); border: 1px solid var(--line); border-radius: 10px; padding: 2px 14px }
 .goods li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0 }
@@ -352,6 +382,12 @@ dt { font-weight: 700; margin-top: 8px }
 @media (prefers-reduced-motion: no-preference) {
   .mx .done, .mx input.ok, .mx input.sign, .mx input.bad { animation: flip .35s }
   @keyframes flip { from { transform: scaleY(0) } }
+  .pet .self, .stand .self { animation: breathe 2.6s ease-in-out infinite; transform-origin: 100px 198px }
+  .fire { animation: flicker 1.7s ease-in-out infinite; transform-origin: 100px 198px }
+  .eye { animation: blink 5s infinite; transform-origin: 100px 110px }
+  @keyframes breathe { 50% { transform: scaleY(1.03) } }
+  @keyframes flicker { 30% { transform: scale(1.03, .96) } 65% { transform: scale(.98, 1.05) } }
+  @keyframes blink { 0%, 94%, 100% { transform: none } 97% { transform: scaleY(.1) } }
   .wait i { animation: wait 1.2s infinite } .wait i:nth-child(2) { animation-delay: .2s } .wait i:nth-child(3) { animation-delay: .4s }
   @keyframes wait { 50% { opacity: .2 } }
 }

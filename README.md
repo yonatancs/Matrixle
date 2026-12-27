@@ -11,7 +11,9 @@
 
 האתר בודק רק כשלוחצים ״סיימתי״. באתגר היומי יש תשובה אחת לכל חידה: אם טועים, אין עליה נקודות וממשיכים לבאה. בתרגילי אימון אפשר לתקן. השעון רץ בזמן חידה ועוצר בין חידה לחידה.
 
-**נקודות:** השניות שנשארו, כפול מספר התשובות הנכונות, כפול ימי הרצף. סופרים מתוך 20 דקות ב״מחשב״, 30 ב״ידני״ ו־25 ב״דף ועט״. בחנות קונים בהן רמזים, הקפאות רצף ועיצובים. על רצף של 3, 7, 10, 20, 30, 50 ו־100 ימים מקבלים פרס. הכול נשמר בדפדפן, ועם חשבון גם בשרת.
+**נקודות:** השניות שנשארו, כפול מספר התשובות הנכונות, כפול ימי הרצף. סופרים מתוך 20 דקות ב״מחשב״, 30 ב״ידני״ ו־25 ב״דף ועט״. בחנות קונים בהן רמזים, הקפאות רצף, עיצובים ובגדים לאווטאר. על רצף של 3, 7, 10, 20, 30, 50 ו־100 ימים מקבלים פרס. הכול נשמר בדפדפן, ועם חשבון גם בשרת.
+
+**האווטאר:** לכל שחקן יש דמות שהיא הרצף שלו. המספר עליה הוא ימי הרצף, היא גדלה ונדלקת בימים שבהם מקבלים פרס, ונרדמת כשהרצף נגמר. בחנות צובעים אותה וקונים לה כובעים, בגדים ועוד. ב־1V1 רואים גם את האווטאר של היריב.
 
 **תרגילי אימון:** מחוץ לאתגר היומי, לפי תרגיל ורמה. כאן אפשר להחליף דרך פתרון באמצע. מוסיף פחות נקודות, ובלי קשר לרצף.
 
@@ -41,6 +43,7 @@ A forgotten password cannot be recovered.
 - `js/math.js`: exact fractions, row operations, canonical form, inverse, solution spaces.
 - `js/puzzles.js`: generates puzzles from a seed, at three levels. The daily seed is the player's local date, so no server is needed. Changing a generator can change the puzzles of every day; a test guards against that.
 - `js/rewards.js`: points, streaks, streak rewards, training pay, shop items and prices.
+- `js/avatar.js`: draws the streak avatar as SVG, with everything it can wear. Each drawing has the id of its item in `js/rewards.js`; a test checks that none is missing.
 - `js/account.js`: sign-up, sign-in and the saved record of a player, over the Firebase REST API.
 - `js/duel.js`: 1V1 invitations and results, one Firestore record per host. Players ask the server every few seconds; there is no push.
 - `js/learn.js`: the lessons and their figures.

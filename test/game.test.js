@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 require('../js/math.js');
 require('../js/puzzles.js');
 require('../js/rewards.js');
+require('../js/avatar.js');
 require('../js/duel.js');
 require('../js/learn.js');
 const M = globalThis.MatrixMath, P = globalThis.MatrixPuzzles, W = globalThis.MatrixRewards;
@@ -131,13 +132,15 @@ test('of two copies of an account, the one further along wins', () => {
   }
 });
 
-test('admin accounts are given their points once', () => {
+test('admin accounts are given each gift once', () => {
   const s = { ...W.EMPTY, points: 300 };
-  for (const name of ['admin1', 'admin2', 'Admin1']) assert.equal(W.gift(s, name).points, 67000);
+  for (const name of ['admin1', 'admin2', 'Admin1']) assert.equal(W.gift(s, name).points, 167000);
   for (const name of ['admin', 'admin3', 'admin11', 'dana', 'constructor']) assert.equal(W.gift(s, name), s);
-  const spent = { ...W.gift(s, 'admin1'), points: 10 };
-  assert.equal(W.gift(spent, 'admin1'), spent);
-  assert.equal(W.gift({ ...s, points: 70000 }, 'admin2').points, 70000);
+  // An account that had the first gift, and spent some of it, gets 100,000 more.
+  const second = W.gift({ ...s, points: 17000, gifted: true }, 'admin1');
+  assert.equal(second.points, 117000);
+  assert.equal(W.gift(second, 'admin1'), second);
+  assert.equal(W.gift({ ...s, points: 70000 }, 'admin2').points, 170000);
 });
 
 test('the shop charges once and refuses what cannot be paid', () => {
@@ -217,4 +220,38 @@ test('every lesson renders, and has one right answer that is not always first', 
     first.push(options[+html.match(/data-learn="quiz:(\d)"/)[1]][1]);
   });
   assert.ok(first.includes(true) && first.includes(false));
+});
+
+test('the avatar grows on the days that give prizes, and every part in the shop is drawn', () => {
+  const V = globalThis.MatrixAvatar, ids = W.ITEMS.map(x => x.id);
+  assert.deepEqual(V.STAGES.slice(2).map(x => x.days), W.REWARDS.map(x => x.days));
+  assert.deepEqual([0, 1, 2, 3, 6, 7, 99, 100, 5000].map(n => V.stage(n).days), [0, 1, 1, 3, 3, 7, 50, 100, 100]);
+  assert.equal(new Set(ids).size, ids.length);
+  for (const kind of V.PARTS) {
+    const goods = W.ITEMS.filter(x => x.kind === kind);
+    assert.ok(goods.some(x => x.id === W.EMPTY[kind] && x.price === 0));
+    assert.deepEqual(goods.filter(x => x.price || kind === 'color').map(x => x.id).sort(), Object.keys(V.DRAWN[kind]).sort());
+    const pictures = goods.map(x => V.draw({ ...W.EMPTY, streak: 12, [kind]: x.id }, { mood: 'happy' }));
+    assert.equal(new Set(pictures).size, goods.length);
+    for (const svg of pictures) assert.doesNotMatch(svg, /undefined|NaN|\[object/);
+  }
+  const s = W.buy({ ...W.EMPTY, points: 3000 }, 'cap');
+  assert.deepEqual([s.points, s.owned, s.hat], [500, ['cap'], 'cap']);
+});
+
+test('an avatar that comes from another player is only looked up, never copied into the page', () => {
+  const V = globalThis.MatrixAvatar, D = globalThis.MatrixDuel, look = { ...W.EMPTY, streak: 45, hat: 'wizard', hold: 'wand' };
+  assert.equal(V.draw(V.unpack(V.pack(look))), V.draw(look));
+  const plain = V.draw(V.unpack('5,blue,,,,'));
+  for (const bad of ['5,<b>,<b>,<b>,<b>,<b>', '5,constructor,toString,__proto__,valueOf,constructor']) assert.equal(V.draw(V.unpack(bad)), plain);
+  for (const bad of ['', null, '<b>,x', 'Infinity', '-3']) assert.doesNotMatch(V.draw(V.unpack(bad)), /<b>|undefined|NaN|Infinity/);
+  // It has to fit in the 200 characters that firestore.rules allows.
+  const longest = Object.fromEntries(V.PARTS.map(k => [k, W.ITEMS.filter(x => x.kind === k).map(x => x.id).sort((a, b) => b.length - a.length)[0]]));
+  const text = V.pack({ streak: 9999, ...longest });
+  assert.ok(text.length <= 90);
+  assert.ok(JSON.stringify({ mode: 'computer', kind: 'homogeneous', seed: `duel-${'0'.repeat(24)}-${Date.now().toString(36)}`, look: text }).length <= 200);
+  assert.ok(JSON.stringify({ ms: 21600000, gaveUp: false, left: false, look: text }).length <= 200);
+  assert.equal(D.look(JSON.stringify({ look: text })), text);
+  assert.equal(D.result(JSON.stringify({ look: text })), null);
+  for (const bad of ['', '{', '{"look":5}', 'null']) assert.equal(D.look(bad), '');
 });

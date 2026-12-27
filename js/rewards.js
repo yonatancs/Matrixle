@@ -13,7 +13,8 @@ globalThis.MatrixRewards = (() => {
   ];
   const drillPoints = (seconds, level) => Math.floor(Math.max(0, LIMITS.computer - seconds) / LEVELS.find(x => x.id === level).divide);
 
-  // kind: 'use' items are counted and used up, 'skin' and 'marks' are bought once.
+  // kind: 'use' items are counted and used up, the others are bought once and one of each kind is
+  // in use: 'skin', 'marks', and what the avatar wears (drawn in js/avatar.js).
   const ITEMS = [
     { id: 'hints', kind: 'use', price: 1500, name: 'רמז', text: 'מציע את פעולת השורה הבאה, או ממלא תשובה אחת.' },
     { id: 'freezes', kind: 'use', price: 5000, max: 3, name: 'הקפאת רצף', text: 'שומרת על הרצף אם פספסתם יום. מופעלת לבד.' },
@@ -28,6 +29,47 @@ globalThis.MatrixRewards = (() => {
     { id: 'fruit', kind: 'marks', price: 8000, name: 'פירות', marks: ['🍏', '🍋', '🍎'] },
     { id: 'weather', kind: 'marks', price: 15000, name: 'מזג אוויר', marks: ['🌞', '⛅', '🌧'] },
     { id: 'crowns', kind: 'marks', days: 30, name: 'כתרים', marks: ['👑', '🥈', '🥉'] },
+    { id: 'blue', kind: 'color', price: 0, name: 'כחול' },
+    { id: 'green', kind: 'color', price: 1000, name: 'ירוק' },
+    { id: 'pink', kind: 'color', price: 1000, name: 'ורוד' },
+    { id: 'orange', kind: 'color', price: 1000, name: 'כתום' },
+    { id: 'purple', kind: 'color', price: 2000, name: 'סגול' },
+    { id: 'red', kind: 'color', price: 2000, name: 'אדום' },
+    { id: 'white', kind: 'color', price: 4000, name: 'לבן' },
+    { id: 'night', kind: 'color', price: 8000, name: 'לילה' },
+    { id: 'goldie', kind: 'color', price: 40000, name: 'זהב' },
+    { id: 'rainbow', kind: 'color', price: 65000, name: 'קשת' },
+    { id: 'no-hat', kind: 'hat', price: 0, name: 'בלי כובע' },
+    { id: 'flower', kind: 'hat', price: 1500, name: 'פרח' },
+    { id: 'cap', kind: 'hat', price: 2500, name: 'כובע מצחייה' },
+    { id: 'beanie', kind: 'hat', price: 4000, name: 'כובע צמר' },
+    { id: 'party', kind: 'hat', price: 6000, name: 'כובע מסיבה' },
+    { id: 'headphones', kind: 'hat', price: 9000, name: 'אוזניות' },
+    { id: 'graduate', kind: 'hat', price: 14000, name: 'כובע סיום תואר' },
+    { id: 'tophat', kind: 'hat', price: 22000, name: 'צילינדר' },
+    { id: 'wizard', kind: 'hat', price: 35000, name: 'כובע קוסם' },
+    { id: 'crown', kind: 'hat', price: 80000, name: 'כתר' },
+    { id: 'no-face', kind: 'face', price: 0, name: 'בלי כלום' },
+    { id: 'glasses', kind: 'face', price: 2000, name: 'משקפיים' },
+    { id: 'moustache', kind: 'face', price: 3000, name: 'שפם' },
+    { id: 'shades', kind: 'face', price: 5000, name: 'משקפי שמש' },
+    { id: 'eyepatch', kind: 'face', price: 7000, name: 'רטיית פיראט' },
+    { id: 'hearts-glasses', kind: 'face', price: 10000, name: 'משקפי לבבות' },
+    { id: 'no-clothes', kind: 'clothes', price: 0, name: 'בלי בגד' },
+    { id: 'stripes', kind: 'clothes', price: 2000, name: 'חולצת פסים' },
+    { id: 'scarf', kind: 'clothes', price: 3500, name: 'צעיף' },
+    { id: 'hoodie', kind: 'clothes', price: 7000, name: 'קפוצ׳ון' },
+    { id: 'overalls', kind: 'clothes', price: 10000, name: 'אוברול' },
+    { id: 'suit', kind: 'clothes', price: 16000, name: 'חליפה' },
+    { id: 'cape', kind: 'clothes', price: 28000, name: 'גלימה' },
+    { id: 'space', kind: 'clothes', price: 45000, name: 'חליפת חלל' },
+    { id: 'no-hold', kind: 'hold', price: 0, name: 'ידיים ריקות' },
+    { id: 'pencil', kind: 'hold', price: 1500, name: 'עיפרון' },
+    { id: 'balloon', kind: 'hold', price: 3000, name: 'בלון' },
+    { id: 'icecream', kind: 'hold', price: 4500, name: 'גלידה' },
+    { id: 'calculator', kind: 'hold', price: 6000, name: 'מחשבון' },
+    { id: 'wand', kind: 'hold', price: 18000, name: 'שרביט' },
+    { id: 'trophy', kind: 'hold', price: 40000, name: 'גביע' },
   ];
   const item = id => ITEMS.find(x => x.id === id);
 
@@ -42,7 +84,7 @@ globalThis.MatrixRewards = (() => {
     { days: 100, points: 300000 },
   ];
 
-  const EMPTY = { v: 2, last: 0, played: 0, streak: 0, longest: 0, best: null, points: 0, hints: 0, freezes: 0, owned: [], skin: 'notebook', marks: 'squares', mode: 'computer', drill: { kind: 'reduce', level: 'easy' } };
+  const EMPTY = { v: 2, last: 0, played: 0, streak: 0, longest: 0, best: null, points: 0, hints: 0, freezes: 0, owned: [], skin: 'notebook', marks: 'squares', color: 'blue', hat: 'no-hat', face: 'no-face', clothes: 'no-clothes', hold: 'no-hold', mode: 'computer', drill: { kind: 'reduce', level: 'easy' } };
 
   // The first version had other puzzles and no points, so a round already played today may be played again.
   const upgrade = (saved, today) => {
@@ -52,11 +94,12 @@ globalThis.MatrixRewards = (() => {
     return s;
   };
 
-  // Accounts that start with points, by username. Given once, so they can be spent like any others.
-  const GIFTS = new Map([['admin1', 67000], ['admin2', 67000]]);
+  // Points for these usernames, each gift once, so they can be spent like any others: first up to
+  // 67,000 and then 100,000 more. gifted counts the gifts received; it was true after the first.
+  const ADMINS = ['admin1', 'admin2'];
   const gift = (s, name) => {
-    const points = GIFTS.get(name.toLowerCase());
-    return !points || s.gifted ? s : { ...s, points: Math.max(s.points, points), gifted: true };
+    const had = Number(s.gifted || 0);
+    return !ADMINS.includes(name.toLowerCase()) || had >= 2 ? s : { ...s, points: (had ? s.points : Math.max(s.points, 67000)) + 100000, gifted: 2 };
   };
 
   // The streak as it stands today: a missed day is forgiven while there is a freeze for it.

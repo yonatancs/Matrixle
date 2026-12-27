@@ -17,13 +17,13 @@ globalThis.MatrixDuel = (() => {
   // Lets others find this player's name.
   const announce = async user => write(user, `/names/${await A.keyOf(user.name)}`, { name: user.name });
 
-  // Invites a player and returns the match. Throws 'self', or 'missing' when there is no such name.
-  const invite = async (user, name) => {
+  // Invites a player and returns the match. look: how the host's avatar looks, for the guest. Throws 'self', or 'missing' when there is no such name.
+  const invite = async (user, name, look) => {
     const host = await A.keyOf(user.name), guest = await A.keyOf(name);
     if (host === guest) throw Object.assign(new Error('self'), { code: 'self' });
     const found = read(await A.request(user, `/names/${guest}`)).name;
     const id = [...crypto.getRandomValues(new Uint8Array(12))].map(b => b.toString(16).padStart(2, '0')).join('');
-    await write(user, `/duels/${host}`, { id, name: user.name, guest, state: 'invited', game: '', hostResult: '', guestResult: '' });
+    await write(user, `/duels/${host}`, { id, name: user.name, guest, state: 'invited', game: JSON.stringify({ look }), hostResult: '', guestResult: '' });
     return { host, id, side: 'host', foe: (await genuine(found, guest)) ? found : A.clean(name), state: 'invited', at: Date.now() };
   };
 
@@ -44,7 +44,7 @@ globalThis.MatrixDuel = (() => {
   };
 
   // The record of a match, or null when it is no longer the one with this id.
-  const look = async (user, host, id) => {
+  const fetchMatch = async (user, host, id) => {
     try { const d = read(await A.request(user, `/duels/${host}`)); return d.id === id ? d : null; }
     catch (e) { if (e.code === 'missing' || e.code === 'denied') return null; throw e; }
   };
@@ -53,7 +53,7 @@ globalThis.MatrixDuel = (() => {
   // is. Tries again if the other player wrote in between. Returns the record, or null if it is gone.
   const change = async (user, host, id, edit) => {
     for (let tries = 0; ; tries++) {
-      const d = await look(user, host, id), fields = d && edit(d);
+      const d = await fetchMatch(user, host, id), fields = d && edit(d);
       if (!fields) return d;
       try { await write(user, `/duels/${host}`, fields, Object.keys(fields), d.version); return { ...d, ...fields }; }
       catch (e) { if (e.code !== 'conflict' || tries > 3) throw e; }
@@ -62,13 +62,15 @@ globalThis.MatrixDuel = (() => {
 
   // What the players write comes back as text from the other side, so it is checked here.
   const parse = text => { try { return JSON.parse(text) || null; } catch { return null; } };
-  const result = text => { const r = parse(text); return r && { ms: Number.isFinite(r.ms) && r.ms >= 0 ? r.ms : 0, gaveUp: r.gaveUp === true, left: r.left === true }; };
+  const result = text => { const r = parse(text); return r && r.ms !== undefined ? { ms: Number.isFinite(r.ms) && r.ms >= 0 ? r.ms : 0, gaveUp: r.gaveUp === true, left: r.left === true } : null; };
   const game = text => {
     const g = parse(text);
     return g && ['computer', 'manual', 'paper'].includes(g.mode) && ['reduce', 'homogeneous'].includes(g.kind) && typeof g.seed === 'string' ? { mode: g.mode, kind: g.kind, seed: g.seed } : null;
   };
+  // The avatar of the player who wrote this text, or ''.
+  const look = text => { const r = parse(text); return r && typeof r.look === 'string' ? r.look.slice(0, 90) : ''; };
   // 1 when a is better, -1 when b is, 0 for a draw. The shorter time wins; not solving loses.
   const compare = (a, b) => { const t = r => (r.gaveUp || r.left ? Infinity : r.ms), x = t(a), y = t(b); return x === y ? 0 : x < y ? 1 : -1; };
 
-  return { FRESH, announce, invite, incoming, look, change, result, game, compare };
+  return { FRESH, announce, invite, incoming, fetch: fetchMatch, change, look, result, game, compare };
 })();
