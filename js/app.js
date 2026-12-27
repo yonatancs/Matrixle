@@ -1,5 +1,5 @@
 {
-  const M = globalThis.MatrixMath, P = globalThis.MatrixPuzzles, W = globalThis.MatrixRewards;
+  const M = globalThis.MatrixMath, P = globalThis.MatrixPuzzles, W = globalThis.MatrixRewards, A = globalThis.MatrixAccount;
   const $ = id => document.getElementById(id);
   const app = $('app'), clock = $('clock'), wallet = $('wallet');
 
@@ -21,10 +21,15 @@
 
   // Browser storage may be blocked; the game then remembers only until the page closes.
   const memory = {};
-  const store = {
+  const device = {
     get: k => { try { return JSON.parse(localStorage.getItem('matrixle.' + k)) ?? memory[k] ?? null; } catch { return memory[k] ?? null; } },
     set: (k, v) => { memory[k] = v; try { localStorage.setItem('matrixle.' + k, JSON.stringify(v)); } catch { /* kept until the page closes */ } },
+    drop: k => { delete memory[k]; try { localStorage.removeItem('matrixle.' + k); } catch { /* nothing was kept */ } },
   };
+  // The signed-in player, or null. Each account has its own copy here, apart from the guest's.
+  let who = A.available ? device.get('account') : null;
+  const slot = k => (who ? `u.${who.uid}.${k}` : k);
+  const store = { get: k => device.get(slot(k)), set: (k, v) => device.set(slot(k), v), drop: k => device.drop(slot(k)) };
 
   const today = () => P.dayNumber(new Date());
   const time = ms => {
@@ -36,29 +41,31 @@
   const ltr = t => `\u2066${t}\u2069`; // keeps a formula left to right inside Hebrew text
 
   /* ---------- State ---------- */
-  // game: {v, day, practice, kind, level, seed, splits: [{ms, errors, hints, gaveUp, ops, mode}], cur,
-  //   phase: 'play' | 'solved' | 'done', award}. kind and level belong to Hard mode (practice).
+  // game: {v, day, mode, practice, kind, level, seed, splits: [{ms, errors, hints, gaveUp, ops, mode}], cur,
+  //   phase: 'play' | 'solved' | 'done', award}. mode is the way of solving the
+  //   daily round, chosen once. kind and level belong to training (practice).
   // cur.steps: [{ops, rows}]. The site computes a step without rows; otherwise rows holds what the
   //   player typed for each changed row. cur.draft: the operations on the arrow being worked on.
   // cur.stage is 'rows' or 'space', cur.params the chosen number of parameters ('none' for no
   //   solution), cur.cells the typed text by input id, cur.shown whether mistakes are marked.
   let view = 'home', game = null, puzzles = [];
   let bank = W.upgrade(store.get('stats'), today()); // points, streak and purchases
-  const setBank = s => { bank = s; store.set('stats', s); dress(); };
+  const setBank = s => { bank = s; store.set('stats', s); dress(); touch(); };
   const dress = () => { document.documentElement.dataset.skin = bank.skin; wallet.textContent = `${num(bank.points)} נק׳`; };
   let ui = {}; // the row-operation panel, not saved; adding: choosing one more operation for the arrow
 
-  const fresh = () => ({ start: Date.now(), errors: 0, hints: 0, mode: bank.mode, steps: [], draft: [], cells: {}, stage: 'rows', params: null, shown: false });
+  const fresh = (mode = bank.mode) => ({ start: Date.now(), errors: 0, hints: 0, mode, steps: [], draft: [], cells: {}, stage: 'rows', params: null, shown: false });
   const resetUi = () => { ui = { k: 'add', i: 1, j: 0, c: '', adding: false }; };
   const load = g => {
     if (g.cur.ops) g.cur = { ...fresh(), ...g.cur, mode: 'computer', steps: g.cur.ops.map(op => ({ ops: [op] })), ops: undefined };
+    if (!g.practice && !g.mode) g.mode = g.cur.mode || 'computer'; // rounds begun before the choice existed
     game = g;
     puzzles = g.practice ? P.drill(g.seed, g.kind, g.level) : P.daily(g.day);
     resetUi();
   };
   const start = extra => {
-    load({ v: 2, day: today(), practice: false, ...extra, splits: [], cur: fresh(), phase: 'play' });
-    view = 'play'; save(); render(); scrollTo(0, 0);
+    load({ v: 2, day: today(), practice: false, ...extra, splits: [], cur: fresh(extra.mode), phase: 'play' });
+    view = 'play'; save(); touch(); render(); scrollTo(0, 0);
   };
   const startDrill = () => start({ practice: true, ...bank.drill, seed: `drill-${Math.random()}` });
   const save = () => { if (!game.practice) store.set('game', game); };
@@ -76,7 +83,7 @@
       return setBank({ ...bank, points: bank.points + earned });
     }
     const ms = total();
-    const done = W.settle(bank, { day: game.day, ms, seconds: Math.floor(ms / 1000), correct: game.splits.filter(s => !s.gaveUp).length, total: puzzles.length });
+    const done = W.settle(bank, { day: game.day, ms, seconds: Math.floor(ms / 1000), correct: game.splits.filter(s => !s.gaveUp).length, total: puzzles.length, mode: game.mode });
     if (done) { game.award = done.award; setBank(done.stats); }
   };
 
@@ -84,15 +91,123 @@
     const { start: from, errors, hints, steps, mode } = game.cur;
     game.splits.push({ ms: Date.now() - from, errors, hints, gaveUp, mode, ops: steps.reduce((n, x) => n + x.ops.length, 0) });
     game.phase = 'solved';
-    save(); render();
+    save(); touch(); render();
   };
   const next = () => {
     if (game.splits.length === puzzles.length) {
       game.phase = 'done'; view = 'results'; record();
     } else {
-      game.phase = 'play'; game.cur = fresh(); resetUi();
+      game.phase = 'play'; game.cur = fresh(game.mode); resetUi();
     }
-    save(); render(); scrollTo(0, 0);
+    save(); touch(); render(); scrollTo(0, 0);
+  };
+
+  /* ---------- Account ---------- */
+  // sync: {version, dirty}: the version last seen on the server, and whether this device has
+  // changes it does not. Everything works from the local copy; the server follows behind.
+  const synced = () => store.get('sync') || { version: null, dirty: false };
+  const snapshot = () => ({ stats: store.get('stats'), game: store.get('game') });
+  let edits = 0, timer = 0, running = null, trouble = '';
+  const touch = () => {
+    if (!who) return;
+    edits++; store.set('sync', { ...synced(), dirty: true });
+    clearTimeout(timer); timer = setTimeout(sync, 1500);
+  };
+  const adopt = ({ data, version }) => {
+    store.set('stats', W.upgrade(data.stats, today())); store.set('game', data.game); store.set('sync', { version, dirty: false });
+    bank = store.get('stats'); dress();
+    if (view === 'home' || view === 'shop') render();
+  };
+  // Both sides changed: keep the one that is further along, whole.
+  const settled = (mine, theirs) => {
+    const done = x => (x.game && x.game.day === today() ? x.game.splits.length + (x.game.phase === 'done') : -1);
+    return W.further(mine.stats, theirs.stats) === theirs.stats || W.further(theirs.stats, mine.stats) === theirs.stats && done(theirs) > done(mine) ? theirs : mine;
+  };
+  const exchange = async () => {
+    const user = who, at = edits, { version, dirty } = synced();
+    const saved = v => { if (who === user) store.set('sync', { version: v, dirty: edits !== at }); };
+    if (dirty) {
+      try { return saved(await A.push(user, snapshot(), version)); } catch (e) { if (e.code !== 'conflict' && e.code !== 'missing') throw e; }
+    }
+    const remote = await A.pull(user);
+    if (who !== user || edits !== at) return; // changed while waiting: sync() goes again
+    if (!remote) return saved(await A.push(user, snapshot(), null));
+    if (!dirty) { if (remote.version !== version && view !== 'play') adopt(remote); return; }
+    if (settled(snapshot(), remote.data) !== remote.data) return saved(await A.push(user, snapshot(), remote.version));
+    if (view !== 'play') adopt(remote); // while playing, this waits for the next save
+  };
+  const sync = () => {
+    if (!who) return Promise.resolve();
+    const at = edits;
+    running = running || exchange().then(() => '', e => e.code || 'server').then(code => {
+      running = null;
+      if (!code && edits !== at) { clearTimeout(timer); timer = setTimeout(sync, 300); }
+      if (trouble !== code) { trouble = code; if (view === 'home') render(); }
+    });
+    return running;
+  };
+  const enter = (user, remote) => {
+    const guest = snapshot();
+    who = user; device.set('account', user); trouble = '';
+    if (synced().dirty) { bank = W.upgrade(store.get('stats'), today()); dress(); sync(); } // changes from before the sign-in expired
+    else if (remote) adopt(remote);
+    else {
+      // A new account takes over what was played here without one.
+      store.set('stats', guest.stats); store.set('game', guest.game);
+      device.drop('stats'); device.drop('game');
+      touch(); sync();
+    }
+  };
+  const leave = async () => {
+    await sync(); if (synced().dirty) await sync(); // the first may have begun before the last change
+    if (!synced().dirty) for (const k of ['stats', 'game', 'sync']) store.drop(k);
+    clearTimeout(timer); who = null; trouble = ''; device.drop('account');
+    bank = W.upgrade(store.get('stats'), today()); dress(); goHome();
+  };
+
+  const PROBLEMS = {
+    name: 'בחרו שם משתמש.', long: `שם המשתמש יכול להיות עד ${A.NAME_MAX} תווים.`, password: `הסיסמה צריכה להיות לפחות ${A.PASSWORD_MIN} תווים.`,
+    taken: 'השם הזה כבר תפוס. בחרו שם אחר.', wrong: 'שם המשתמש או הסיסמה לא נכונים.', busy: 'היו יותר מדי ניסיונות. נסו שוב בעוד כמה דקות.',
+    offline: 'אין חיבור לשרת. בדקו את האינטרנט ונסו שוב.',
+  };
+  let joining = true, typedName = ''; // the account screen: sign-up or sign-in
+  const accountView = () => {
+    app.innerHTML = `<section class="total"><h2>${joining ? 'הרשמה' : 'כניסה'}</h2><p>עם חשבון, הנקודות והרצף נשמרים ועוברים איתכם לכל מכשיר.</p></section>
+      <form class="panel entry" id="account">
+        <div class="tabs two"><button type="button" data-joining="1" aria-pressed="${joining}">הרשמה</button><button type="button" data-joining="" aria-pressed="${!joining}">כניסה</button></div>
+        <label for="username">שם משתמש</label><input id="username" name="username" dir="auto" autocomplete="username" autocapitalize="off" spellcheck="false" maxlength="${A.NAME_MAX}">
+        <label for="password">סיסמה</label><input id="password" name="password" type="password" dir="ltr" autocomplete="${joining ? 'new' : 'current'}-password">
+        ${joining ? `<p class="note">לפחות ${A.PASSWORD_MIN} תווים. אי אפשר לשחזר סיסמה, אז כדאי לזכור אותה.</p>` : ''}
+        <p class="say" id="say" role="status"></p>
+        <button class="main" id="enter">${joining ? 'הרשמה' : 'כניסה'}</button>
+      </form>
+      <div class="foot"><button type="button" class="quiet" id="guest">להמשיך בלי חשבון</button></div>
+      <p class="note">בלי חשבון ההתקדמות נשמרת רק בדפדפן הזה, והוא עלול לשכוח אותה.</p>`;
+    $('username').value = typedName;
+    $(typedName ? 'password' : 'username').focus({ preventScroll: true });
+  };
+  const submitAccount = async () => {
+    const name = $('username').value, password = $('password').value, button = $('enter'), join = joining;
+    const problem = join ? A.problem(name, password) : !A.clean(name) ? 'name' : !password ? 'wrong' : '';
+    if (problem) return say(PROBLEMS[problem]);
+    button.disabled = true; say('רק רגע…', false);
+    try {
+      const user = await (join ? A.signUp : A.signIn)(name, password);
+      const remote = join ? null : await A.pull(user);
+      if (remote) user.name = remote.name;
+      typedName = '';
+      enter(user, remote); goHome();
+    } catch (e) {
+      if (!button.isConnected) return;
+      button.disabled = false; say(PROBLEMS[e.code] || 'משהו השתבש. נסו שוב.');
+    }
+  };
+  const accountBox = () => {
+    if (!A.available) return '';
+    if (!who) return '<div class="who"><button type="button" class="quiet" id="to-account">הרשמה או כניסה</button><p class="note">בלי חשבון ההתקדמות נשמרת רק בדפדפן הזה.</p></div>';
+    const note = trouble === 'signin' ? '<button type="button" class="quiet" id="to-account">צריך להיכנס שוב</button>'
+      : trouble ? '<p class="note">אין חיבור לשרת. בינתיים הכול נשמר כאן.</p>' : '';
+    return `<div class="who"><p>מחוברים בתור <b id="who"></b> <button type="button" class="quiet" id="leave">יציאה</button></p>${note}</div>`;
   };
 
   /* ---------- Pieces ---------- */
@@ -430,7 +545,7 @@
       : button('check', 'סיימתי', 'main') + (rows && !system ? button('none', 'אין הופכית') : space && !paper ? button('to-rows', 'חזרה לדירוג') : '');
     app.classList.toggle('broad', manual || paper);
     app.innerHTML = `${head}
-        ${rows ? `<div class="modes" role="group" aria-label="איך פותרים">${Object.entries(MODES).map(([k, t]) => `<button type="button" data-mode="${k}" aria-pressed="${mode === k}">${t}</button>`).join('')}</div>` : ''}
+        ${rows && game.practice ? `<div class="modes" role="group" aria-label="איך פותרים">${Object.entries(MODES).map(([k, t]) => `<button type="button" data-mode="${k}" aria-pressed="${mode === k}">${t}</button>`).join('')}</div>` : ''}
         <p>${TASKS[p.type]}${rows ? ` ${HOW[mode]}` : ''}</p></section>
       <div class="board">${!rows ? answerBoard(p) : paper ? paperBoard(p) : manual && reducing ? manualBoard(p) : (manual ? past(p) : '') + rowsBoard(p, reducing)}</div>
       ${reducing && !filling ? panel() : ''}${space ? spacePanel(p) : ''}
@@ -464,37 +579,45 @@
       <p class="what">ארבע חידות מטריצות על זמן: דירוג, מערכת הומוגנית, כפל והופכית. מחר יהיו חדשות.</p></div>
       <button type="button" class="main play" id="play">${running ? 'המשך' : g ? 'לתוצאות של היום' : 'Play'}</button>
       ${running && g.phase === 'play' ? '<p class="note">התחלתם כבר היום, והשעון עדיין רץ.</p>' : ''}
-      <div class="ends"><button type="button" class="line" id="to-hard">Hard mode</button><button type="button" class="line" id="to-shop">חנות ופרסים</button></div>
-      ${statsBox()}${nextPrize()}`;
+      <div class="ends"><button type="button" class="line" id="to-hard">תרגילי אימון</button><button type="button" class="line" id="to-shop">חנות ופרסים</button></div>
+      ${statsBox()}${nextPrize()}${accountBox()}`;
+    if ($('who')) $('who').textContent = who.name;
     $('play').onclick = () => {
       const saved = daily();
-      if (!saved) return start();
+      if (!saved) { view = 'choose'; render(); return scrollTo(0, 0); }
       load(saved); view = saved.phase === 'done' ? 'results' : 'play'; render();
     };
+  };
+
+  // The way of solving is chosen before the daily round, before the clock starts, and is kept to its end.
+  const chooseView = () => {
+    app.innerHTML = `<section class="total"><h2>איך פותרים היום?</h2><p>הבחירה היא לכל האתגר, ואי אפשר להחליף באמצע. השעון מתחיל מיד אחרי הבחירה.</p></section>
+      <div class="ways">${Object.entries(MODES).map(([k, t]) => `<button type="button" data-choose="${k}"><b>${t}</b><span>${HOW[k]}</span><small>הנקודות מחושבות מתוך ${W.LIMITS[k] / 60} דקות</small></button>`).join('')}</div>
+      <p class="note">בכפל מטריצות תמיד מחשבים לבד.</p>`;
   };
 
   const splitNote = (s, p) => [s.gaveUp ? 'ויתור' : s.errors === 1 ? 'טעות אחת' : s.errors ? `${s.errors} טעויות` : 'בלי טעויות',
     isRows(p) && !s.gaveUp ? (s.mode === 'paper' ? MODES.paper : `${s.mode ? `${MODES[s.mode]}, ` : ''}${s.ops} פעולות שורה`) : '',
     s.hints === 1 ? 'רמז אחד' : s.hints ? `${s.hints} רמזים` : ''].filter(Boolean).join(', ');
-  const resultText = () => `Matrixle #${game.day}\n⏱ ${time(total())}  ${game.splits.map(s => W.item(bank.marks).marks[quality(s)]).join('')}${game.award ? `\n${num(game.award.earned)} נק׳, רצף ${game.award.streak}` : ''}\n${location.href.split(/[?#]/)[0]}`;
+  const resultText = () => `Matrixle #${game.day}, ${MODES[game.mode]}\n⏱ ${time(total())}  ${game.splits.map(s => W.item(bank.marks).marks[quality(s)]).join('')}${game.award ? `\n${num(game.award.earned)} נק׳, רצף ${game.award.streak}` : ''}\n${location.href.split(/[?#]/)[0]}`;
 
   const awardBox = a => {
     if (!a) return '';
     const r = W.REWARDS.find(x => x.days === a.reward);
     return `<section class="award">${a.earned
-      ? `<b>+${num(a.earned)}</b><p>נקודות</p><div class="sum" dir="ltr"><span><b>${num(W.LIMIT)} − ${num(a.seconds)}</b><small dir="rtl">שניות שנשארו</small></span><i>×</i><span><b>${a.correct}</b><small>תשובות נכונות</small></span><i>×</i><span><b>${a.streak}</b><small>ימי רצף</small></span></div>`
-      : `<p>${a.correct ? 'עברו 20 דקות, ולכן אין נקודות הפעם. הרצף נשמר.' : 'בלי תשובה נכונה אין נקודות, והרצף מתאפס.'}</p>`}
+      ? `<b>+${num(a.earned)}</b><p>נקודות</p><div class="sum" dir="ltr"><span><b>${num(a.limit || W.LIMITS.computer)} − ${num(a.seconds)}</b><small dir="rtl">שניות שנשארו</small></span><i>×</i><span><b>${a.correct}</b><small>תשובות נכונות</small></span><i>×</i><span><b>${a.streak}</b><small>ימי רצף</small></span></div>`
+      : `<p>${a.correct ? `עברו ${(a.limit || W.LIMITS.computer) / 60} דקות, ולכן אין נקודות הפעם. הרצף נשמר.` : 'בלי תשובה נכונה אין נקודות, והרצף מתאפס.'}</p>`}
       ${a.frozen ? '<p>הקפאת רצף הצילה את הרצף שלכם.</p>' : ''}
       ${r ? `<p class="prize">פרס על ${r.days} ימים ברצף: ${prize(r)}</p>` : ''}</section>`;
   };
 
-  // One screen for Hard mode: what to practise, how hard, and what it pays.
+  // One screen for training: what to practise, how hard, and what it pays.
   const levelName = id => W.LEVELS.find(x => x.id === id).name;
   const kindName = k => (k === 'all' ? 'כל הארבע' : NAMES[k]);
   const hardView = () => {
     const { kind, level } = bank.drill, best = id => W.drillPoints(0, id);
     const about = { easy: 'מטריצות קטנות: 2 משוואות, הופכית 2×2.', medium: 'כמו בסיבוב היומי: 3 משוואות, הופכית 3×3.', hard: '4 משוואות ב־4 נעלמים, מספרים גדולים, הופכית עם שברים.' };
-    app.innerHTML = `<section class="total"><h2>Hard mode</h2><p>מתאמנים כמה שרוצים, מחוץ לסיבוב היומי. הנקודות נמוכות יותר ולא תלויות ברצף.</p></section>
+    app.innerHTML = `<section class="total"><h2>תרגילי אימון</h2><p>מתאמנים כמה שרוצים, מחוץ לסיבוב היומי. הנקודות נמוכות יותר ולא תלויות ברצף.</p></section>
       <section><h3>איזה תרגיל?</h3><div class="choices">${[...P.TYPES, 'all'].map(k => `<button type="button" data-drill="${k}" aria-pressed="${kind === k}">${kindName(k)}</button>`).join('')}</div></section>
       <section><h3>איזו רמה?</h3><div class="choices levels">${W.LEVELS.map(x => `<button type="button" data-level="${x.id}" aria-pressed="${level === x.id}"><b>${x.name}</b><small>עד ${best(x.id)} נק׳</small></button>`).join('')}</div>
         <p class="note">${about[level]} על כל תרגיל שנפתר מקבלים 1,200 פחות הזמן בשניות, חלקי ${W.LEVELS.find(x => x.id === level).divide}.</p></section>
@@ -504,7 +627,7 @@
 
   const resultsView = () => {
     const solved = game.splits.filter(s => !s.gaveUp).length, all = puzzles.length, full = solved === all, drill = game.practice;
-    app.innerHTML = `<section class="total"><h2>${drill ? `Hard mode, רמה ${levelName(game.level)}` : `סיבוב ${game.day}`}</h2><b>${time(total())}</b>
+    app.innerHTML = `<section class="total"><h2>${drill ? `תרגיל אימון, רמה ${levelName(game.level)}` : `סיבוב ${game.day}, ${MODES[game.mode]}`}</h2><b>${time(total())}</b>
       <p>${all === 1 ? (full ? 'התרגיל נפתר.' : 'הפעם ויתרתם.') : full ? 'כל ארבע החידות נפתרו.' : `נפתרו ${solved} מתוך ${all}${drill ? '.' : ', ולכן הזמן לא נכנס לשיא.'}`}</p></section>
       ${drill ? (game.award.earned ? `<section class="award"><b>+${num(game.award.earned)}</b><p>נקודות</p></section>` : '') : awardBox(game.award)}
       <ol class="splits">${puzzles.map((p, i) => { const s = game.splits[i]; return `<li><i class="q${quality(s)}"></i><span>${NAMES[p.type]}<small>${splitNote(s, p)}</small></span><b>${time(s.ms)}</b></li>`; }).join('')}</ol>
@@ -512,7 +635,7 @@
         ? '<button type="button" class="main" id="drill">עוד אחד כזה</button><button type="button" class="line" id="to-hard">בחירת תרגיל</button>'
         : '<button type="button" class="main" id="share">העתקת התוצאה</button><button type="button" class="line" id="to-shop">חנות ופרסים</button>'}</div>
       <p class="say" id="say" role="status"></p>
-      ${drill ? '' : `${statsBox()}<div class="total">${nextPrize()}<p id="until"></p></div><div class="foot"><button type="button" class="quiet" id="to-hard">Hard mode</button></div>`}`;
+      ${drill ? '' : `${statsBox()}<div class="total">${nextPrize()}<p id="until"></p></div><div class="foot"><button type="button" class="quiet" id="to-hard">תרגילי אימון</button></div>`}`;
     if ($('drill')) { $('drill').onclick = startDrill; $('drill').focus({ preventScroll: true }); }
     if ($('share')) $('share').onclick = async () => {
       try { await navigator.clipboard.writeText(resultText()); say('התוצאה הועתקה. אפשר להדביק אותה בצ׳אט.', false); }
@@ -530,7 +653,7 @@
       return `<button type="button" class="main" data-buy="${x.id}"${W.canBuy(bank, x) ? '' : ' disabled'} aria-label="קניית ${x.name} ב־${num(x.price)} נקודות">${num(x.price)} נק׳</button>`;
     };
     const kind = k => W.ITEMS.filter(x => x.kind === k), streak = W.alive(bank, today());
-    app.innerHTML = `<section class="total"><h2>חנות ופרסים</h2><b>${num(bank.points)}</b><p>נקודות. צוברים אותן בסיבוב היומי: (1,200 פחות הזמן בשניות) × תשובות נכונות × ימי רצף. גם Hard mode מוסיף קצת.</p></section>
+    app.innerHTML = `<section class="total"><h2>חנות ופרסים</h2><b>${num(bank.points)}</b><p>נקודות. צוברים אותן באתגר היומי: השניות שנשארו × תשובות נכונות × ימי רצף. גם תרגילי אימון מוסיפים קצת.</p></section>
       <p class="say" id="say" role="status"></p>
       <section><h3>עזרים</h3><ul class="goods">${kind('use').map(x => `<li><span><b>${x.name}</b><small>${x.text} יש לכם ${bank[x.id]}.</small></span>${price(x)}</li>`).join('')}</ul></section>
       <section><h3>עיצובים</h3><ul class="skins">${kind('skin').map(x => `<li><div class="swatch" data-skin="${x.id}" aria-hidden="true"><div class="mx"><span>1</span><span class="done">0</span><span class="to">−3</span><span>7</span></div></div><b>${x.name}</b>${price(x)}</li>`).join('')}</ul></section>
@@ -562,19 +685,21 @@
   const render = () => {
     app.className = view;
     clock.hidden = view !== 'play'; wallet.hidden = view === 'play';
-    ({ home: homeView, play: playView, results: resultsView, shop: shopView, hard: hardView })[view]();
+    ({ home: homeView, play: playView, results: resultsView, shop: shopView, hard: hardView, choose: chooseView, account: accountView })[view]();
     tick();
   };
 
   /* ---------- Events ---------- */
   let field = null; // the input the on-screen keypad types into
-  app.addEventListener('focusin', e => { if (e.target.matches('input')) { field = e.target; field.select(); } });
+  app.addEventListener('focusin', e => { if (e.target.matches('.mx input, #factor')) { field = e.target; field.select(); } });
   app.addEventListener('input', e => {
     if (e.target.id === 'factor') { ui.c = e.target.value; preview(); return; }
+    if (e.target.id === 'username') { typedName = e.target.value; return; }
+    if (!e.target.matches('.mx input')) return;
     e.target.className = '';
     game.cur.cells[e.target.id] = e.target.value; save();
   });
-  app.addEventListener('submit', e => { e.preventDefault(); apply(); });
+  app.addEventListener('submit', e => { e.preventDefault(); if (e.target.id === 'account') submitAccount(); else apply(); });
 
   // Enter never checks an answer: after the last empty field it only moves to the finish button.
   const advance = () => {
@@ -620,7 +745,7 @@
       ui[d.pick] = row;
       return render();
     }
-    if (d.mode) {
+    if (d.mode && game.practice) {
       setBank({ ...bank, mode: d.mode });
       game.cur.mode = d.mode; ui.adding = false; save();
       return render();
@@ -636,6 +761,11 @@
     if (d.params) { game.cur.params = d.params === 'none' ? 'none' : +d.params; save(); return render(); }
     if (d.buy) return trade(d.buy, false);
     if (d.use) return trade(d.use, true);
+    if (d.choose) return start({ mode: d.choose, seed: `matrixle-${today()}` });
+    if (d.joining !== undefined) { joining = !!d.joining; return render(); }
+    if (b.id === 'to-account') { joining = !who; typedName = who ? who.name : typedName; view = 'account'; render(); return scrollTo(0, 0); }
+    if (b.id === 'guest') { device.set('guest', true); return goHome(); }
+    if (b.id === 'leave') { b.disabled = true; return leave(); }
     if (b.id === 'to-shop') return goShop();
     if (b.id === 'to-space' || b.id === 'to-rows') { game.cur.stage = b.id.slice(3); save(); return render(); }
     if (b.id === 'hint') return hint();
@@ -654,9 +784,17 @@
   wallet.onclick = goShop;
   $('help-open').onclick = () => $('help').showModal();
   $('help-close').onclick = () => $('help').close();
-  // A tab left open overnight shows the new day when it comes back.
-  document.addEventListener('visibilitychange', () => { if (!document.hidden && view === 'home') render(); });
+  // A tab left open overnight shows the new day when it comes back, and what other devices saved.
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) { if (who && synced().dirty) sync(); return; }
+    if (view === 'home') render();
+    if (view !== 'play') sync();
+  });
   setInterval(tick, 250);
-  setBank(bank);
+  dress();
+  // The first visit starts with the account screen, which can be skipped.
+  if (A.available && !who && !device.get('guest') && !bank.played && !store.get('game')) view = 'account';
+  store.set('stats', bank);
   render();
+  sync();
 }

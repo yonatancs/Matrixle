@@ -7,13 +7,13 @@
 3. **כפל מטריצות**.
 4. **מטריצה הופכית**: מדרגים את `(A|I)`, או קובעים שאין הופכית.
 
-בחידות הדירוג וההופכית בוחרים איך לפתור: **מחשב** (האתר מחשב כל פעולת שורה), **ידני** (בוחרים פעולות לחץ וממלאים לבד את השורות שהשתנו) או **דף ועט** (כותבים רק את התוצאה).
+לפני האתגר היומי בוחרים איך לפתור, ואי אפשר להחליף עד סופו: **מחשב** (האתר מחשב כל פעולת שורה), **ידני** (בוחרים פעולות לחץ וממלאים לבד את השורות שהשתנו) או **דף ועט** (כותבים רק את התוצאה).
 
 האתר בודק רק כשלוחצים ״סיימתי״. השעון רץ בזמן חידה ועוצר בין חידה לחידה.
 
-**נקודות:** 1200 פחות הזמן בשניות, כפול מספר התשובות הנכונות, כפול ימי הרצף. מ־20 דקות ומעלה אין נקודות. בחנות קונים בהן רמזים, הקפאות רצף ועיצובים. על רצף של 3, 7, 10, 20, 30, 50 ו־100 ימים מקבלים פרס. הכול נשמר בדפדפן.
+**נקודות:** השניות שנשארו, כפול מספר התשובות הנכונות, כפול ימי הרצף. סופרים מתוך 20 דקות ב״מחשב״, 30 ב״ידני״ ו־25 ב״דף ועט״. בחנות קונים בהן רמזים, הקפאות רצף ועיצובים. על רצף של 3, 7, 10, 20, 30, 50 ו־100 ימים מקבלים פרס. הכול נשמר בדפדפן, ועם חשבון גם בשרת.
 
-**Hard mode:** אימון מחוץ לסיבוב היומי, לפי תרגיל ורמה. מוסיף פחות נקודות, ובלי קשר לרצף.
+**תרגילי אימון:** מחוץ לאתגר היומי, לפי תרגיל ורמה. כאן אפשר להחליף דרך פתרון באמצע. מוסיף פחות נקודות, ובלי קשר לרצף.
 
 ## Running
 
@@ -21,11 +21,23 @@ No build step and no dependencies: open `index.html` in a browser.
 
 To put it online with GitHub Pages: Settings → Pages → Deploy from a branch → `main`, folder `/ (root)`.
 
+## Accounts
+
+Optional: a unique username and a password of 5 characters or more. Without `js/config.js` filled in, the site hides them.
+
+1. In the [Firebase console](https://console.firebase.google.com) create a project (the free Spark plan is enough).
+2. Authentication → Sign-in method → enable **Email/Password**. Players never see an email: each username becomes a made-up address, which is what keeps names unique.
+3. Firestore Database → create a database, then paste `firestore.rules` into its Rules tab and publish.
+4. Project settings → Your apps → add a web app, and copy `apiKey` and `projectId` into `js/config.js`. Both are public by design.
+
+A forgotten password cannot be recovered.
+
 ## Code
 
 - `js/math.js`: exact fractions, row operations, canonical form, inverse, solution spaces.
 - `js/puzzles.js`: generates puzzles from a seed, at three levels. The daily seed is the player's local date, so no server is needed. Changing a generator can change the puzzles of every day; a test guards against that.
-- `js/rewards.js`: points, streaks, streak rewards, Hard mode pay, shop items and prices.
+- `js/rewards.js`: points, streaks, streak rewards, training pay, shop items and prices.
+- `js/account.js`: sign-up, sign-in and the saved record of a player, over the Firebase REST API.
 - `js/app.js`: the screens, the clock and the saved results.
 
 Tests (Node 20 or later):

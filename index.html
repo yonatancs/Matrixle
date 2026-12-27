@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Matrixle</title>
-<meta name="claude:search" content="Matrixle is a daily matrix puzzle game in Hebrew, in the spirit of Wordle. Each day has four new linear algebra puzzles: reducing a system and writing its solution space, a homogeneous system, matrix multiplication and an inverse by row reduction. Row reduction can be computed by the site, by hand step by step, or on paper. Timed rounds earn points for a shop, and Hard mode offers extra practice by level. It looks like squared notebook paper. Also: daily math game, linear algebra practice.">
+<meta name="claude:search" content="Matrixle is a daily matrix puzzle game in Hebrew, in the spirit of Wordle. Each day has four new linear algebra puzzles: reducing a system and writing its solution space, a homogeneous system, matrix multiplication and an inverse by row reduction. Row reduction can be computed by the site, by hand step by step, or on paper. Timed rounds earn points for a shop, and training exercises come in three levels. A username is optional. It looks like squared notebook paper. Also: daily math game, linear algebra practice.">
 <meta name="description" content="ארבע חידות מטריצות חדשות בכל יום, על זמן: דירוג, מערכת הומוגנית, כפל והופכית.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%231f45b5'/%3E%3Cpath d='M10 7H6v18h4M22 7h4v18h-4' fill='none' stroke='%23fff' stroke-width='2.5'/%3E%3Crect x='11' y='11' width='4.5' height='4.5' fill='%23ffd23c'/%3E%3Crect x='16.5' y='16.5' width='4.5' height='4.5' fill='%2352c788'/%3E%3C/svg%3E">
@@ -24,7 +24,7 @@
   <p>בכל יום יש סיבוב חדש של ארבע חידות, זהה לכולם. לוחצים Play, השעון מתחיל, ופותרים לפי הסדר. בין חידה לחידה השעון עוצר. האתר בודק רק כשלוחצים ״סיימתי״.</p>
   <dl>
     <dt>שלוש דרכים לפתור</dt>
-    <dd><b>מחשב:</b> בוחרים פעולת שורה והאתר מחשב. <b>ידני:</b> בוחרים פעולה אחת או יותר לחץ, ומחשבים לבד את השורות שהשתנו. <b>דף ועט:</b> פותרים בדף וכותבים רק את התוצאה. אפשר להחליף באמצע.</dd>
+    <dd><b>מחשב:</b> בוחרים פעולת שורה והאתר מחשב. <b>ידני:</b> בוחרים פעולה אחת או יותר לחץ, ומחשבים לבד את השורות שהשתנו. <b>דף ועט:</b> פותרים בדף וכותבים רק את התוצאה. באתגר היומי בוחרים פעם אחת, לפני שהשעון מתחיל. בתרגילי אימון אפשר להחליף באמצע.</dd>
     <dt>דירוג מטריצה ומערכת הומוגנית</dt>
     <dd>מדרגים לצורה הקנונית: איבר מוביל 1 בכל שורה שאינה אפס, אפסים מעליו ומתחתיו, ושורות אפס למטה. אחר כך כותבים את מרחב הפתרונות: בוחרים כמה פרמטרים יש, וממלאים פתרון פרטי ווקטור לכל פרמטר. כל כתיבה נכונה מתקבלת.</dd>
     <dt>כפל מטריצות</dt>
@@ -32,8 +32,8 @@
     <dt>מטריצה הופכית</dt>
     <dd>מדרגים את <bdi dir="ltr">(A|I)</bdi> עד שמשמאל מתקבלת <bdi dir="ltr">I</bdi>, ואז מימין נמצאת ההופכית. אם אי אפשר, לוחצים ״אין הופכית״.</dd>
     <dt>נקודות</dt>
-    <dd>מי שמסיים בפחות מ־20 דקות מקבל (1,200 פחות הזמן בשניות) × תשובות נכונות × ימי רצף. ויתור על חידה לא נחשב תשובה נכונה. בחנות קונים בנקודות רמזים, הקפאות רצף ועיצובים.</dd>
-    <dt>Hard mode</dt>
+    <dd>השניות שנשארו × תשובות נכונות × ימי רצף. סופרים מתוך 20 דקות ב״מחשב״, 30 ב״ידני״ ו־25 ב״דף ועט״. ויתור על חידה לא נחשב תשובה נכונה. בחנות קונים בנקודות רמזים, הקפאות רצף ועיצובים.</dd>
+    <dt>תרגילי אימון</dt>
     <dd>מתאמנים מתי שרוצים, ובוחרים תרגיל ורמה. יש נקודות, אבל פחות, והרצף לא משפיע עליהן.</dd>
   </dl>
   <p>אחרי ״סיימתי״ התאים נצבעים:</p>
@@ -48,6 +48,8 @@
 <script src="js/math.js"></script>
 <script src="js/puzzles.js"></script>
 <script src="js/rewards.js"></script>
+<script src="js/config.js"></script>
+<script src="js/account.js"></script>
 <script src="js/app.js"></script>
 </body>
 </html>

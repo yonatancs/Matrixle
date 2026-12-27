@@ -47,7 +47,7 @@ globalThis.MatrixPuzzles = (() => {
     return pivots.sort((a, b) => a - b);
   };
 
-  // Levels for Hard mode. The daily round is the medium level, except that its inverse may also be 2×2.
+  // Levels for training. The daily round is the medium level, except that its inverse may also be 2×2.
   // systems: [unknowns, rank, solvable]. zeros: how many zeros the scrambled matrix may have.
   const LEVELS = {
     easy: {
@@ -151,7 +151,7 @@ globalThis.MatrixPuzzles = (() => {
   // Each puzzle has its own stream, so changing one generator leaves the others' days alone.
   const build = (seed, types, level) => types.map((type, i) => MAKERS[type](random(`${seed}/${i}`), level));
   const daily = day => build(`matrixle-${day}`, TYPES, { ...LEVELS.medium, inverse: [2, 3] });
-  // Hard mode: one type of exercise, or 'all' four, at a level.
+  // Training: one type of exercise, or 'all' four, at a level.
   const drill = (seed, kind, level) => build(`${seed}/${level}`, kind === 'all' ? TYPES : [kind], LEVELS[level]);
 
   return { dayNumber, daily, drill, TYPES };

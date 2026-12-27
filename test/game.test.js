@@ -91,6 +91,10 @@ test('points are (1200 - seconds) x correct x streak, and never negative', () =>
   assert.equal(W.points(480, 3, 10), 21600);
   assert.equal(W.points(1200, 4, 5), 0);
   assert.equal(W.points(5000, 4, 5), 0);
+  // Manual work is measured against 30 minutes, and paper against 25.
+  assert.equal(W.points(1200, 4, 2, 'manual'), 4800);
+  assert.equal(W.points(1200, 4, 2, 'paper'), 2400);
+  assert.deepEqual([W.points(1800, 4, 2, 'manual'), W.points(1500, 4, 2, 'paper')], [0, 0]);
 });
 
 const play = (s, day, extra) => W.settle(s, { day, seconds: 600, ms: 600000, correct: 4, total: 4, ...extra });
@@ -109,6 +113,20 @@ test('streaks grow daily, pay rewards, and break on a missed day', () => {
   assert.equal(play(s, 11, { correct: 2 }).award.earned, 600 * 2 * 11);
   assert.equal(play(s, 11, { correct: 0 }).award.streak, 0);
   assert.deepEqual(W.EMPTY.owned, []);
+});
+
+test('a round is paid by the way of solving that was chosen', () => {
+  const award = mode => play(W.EMPTY, 1, { mode }).award;
+  assert.deepEqual([award('computer').earned, award('manual').earned, award('paper').earned], [2400, 4800, 3600]);
+  assert.equal(award('manual').limit, 1800);
+});
+
+test('of two copies of an account, the one further along wins', () => {
+  const a = { ...W.EMPTY, last: 5, played: 5, points: 100 };
+  for (const b of [{ ...a, last: 6 }, { ...a, played: 6 }, { ...a, points: 200 }]) {
+    assert.equal(W.further(a, b), b);
+    assert.equal(W.further(b, a), b);
+  }
 });
 
 test('the shop charges once and refuses what cannot be paid', () => {
@@ -136,7 +154,7 @@ test('the daily puzzles never change once they are out', () => {
   assert.equal(hash.digest('hex'), '60a3b1e6c17bf94d14a5ea91101bba6abeddbfa1');
 });
 
-for (const level of ['easy', 'medium', 'hard']) test(`Hard mode, ${level}: every exercise is sound`, () => {
+for (const level of ['easy', 'medium', 'hard']) test(`training, ${level}: every exercise is sound`, () => {
   const kinds = {}, rows = { easy: 2, medium: 3, hard: 4 }[level];
   let singular = 0, fractions = 0;
   for (let i = 0; i < 400; i++) {
@@ -160,7 +178,7 @@ for (const level of ['easy', 'medium', 'hard']) test(`Hard mode, ${level}: every
   assert.ok(kinds.reducenone && kinds.reduce0 && kinds.reduce1 && kinds.homogeneous0 && kinds.homogeneous1, JSON.stringify(kinds));
 });
 
-test('Hard mode pays less than a daily answer', () => {
+test('training pays less than a daily answer', () => {
   assert.deepEqual(['easy', 'medium', 'hard'].map(l => W.drillPoints(200, l)), [50, 125, 250]);
   assert.equal(W.drillPoints(1300, 'hard'), 0);
   assert.ok(W.drillPoints(200, 'hard') < W.points(200, 1, 1));

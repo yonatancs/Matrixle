@@ -1,17 +1,17 @@
 // Points, streaks, streak rewards and the shop. No page code here.
 globalThis.MatrixRewards = (() => {
-  const LIMIT = 1200; // seconds: a round of 20 minutes or more earns nothing
+  // Seconds, by the way of solving chosen for the daily round. A round this long earns nothing.
+  const LIMITS = { computer: 1200, manual: 1800, paper: 1500 };
+  const points = (seconds, correct, streak, mode = 'computer') => Math.max(0, LIMITS[mode] - seconds) * correct * streak;
 
-  const points = (seconds, correct, streak) => Math.max(0, LIMIT - seconds) * correct * streak;
-
-  // Hard mode pays per solved exercise, by its own time, without the streak. Even the hard
+  // Training pays per solved exercise, by its own time, without the streak. Even the hard
   // level gives a quarter of what one daily answer gives.
   const LEVELS = [
     { id: 'easy', name: 'קל', divide: 20 },
     { id: 'medium', name: 'בינוני', divide: 8 },
     { id: 'hard', name: 'קשה', divide: 4 },
   ];
-  const drillPoints = (seconds, level) => Math.floor(Math.max(0, LIMIT - seconds) / LEVELS.find(x => x.id === level).divide);
+  const drillPoints = (seconds, level) => Math.floor(Math.max(0, LIMITS.computer - seconds) / LEVELS.find(x => x.id === level).divide);
 
   // kind: 'use' items are counted and used up, 'skin' and 'marks' are bought once.
   const ITEMS = [
@@ -56,7 +56,7 @@ globalThis.MatrixRewards = (() => {
   const alive = (s, today) => (today - s.last - 1 <= s.freezes ? s.streak : 0);
 
   // Closes a daily round. Returns the new stats and what was earned, or null if this day was already counted.
-  const settle = (old, { day, seconds, ms, correct, total }) => {
+  const settle = (old, { day, seconds, ms, correct, total, mode = 'computer' }) => {
     if (old.last >= day) return null;
     const s = { ...old, owned: [...old.owned] };
     const missed = s.last ? day - s.last - 1 : 0, kept = s.streak > 0 && missed <= s.freezes;
@@ -66,7 +66,7 @@ globalThis.MatrixRewards = (() => {
     s.longest = Math.max(s.longest, s.streak);
     s.played++; s.last = day;
     if (correct === total) s.best = s.best === null ? ms : Math.min(s.best, ms);
-    const earned = points(seconds, correct, s.streak);
+    const earned = points(seconds, correct, s.streak, mode);
     const reward = REWARDS.find(x => x.days === s.streak) || null;
     s.points += earned + (reward && reward.points || 0);
     if (reward) {
@@ -74,8 +74,11 @@ globalThis.MatrixRewards = (() => {
       s.freezes += reward.freezes || 0;
       if (reward.item && !s.owned.includes(reward.item)) s.owned.push(reward.item);
     }
-    return { stats: s, award: { earned, seconds, correct, streak: s.streak, frozen, reward: reward && reward.days } };
+    return { stats: s, award: { earned, limit: LIMITS[mode], seconds, correct, streak: s.streak, frozen, reward: reward && reward.days } };
   };
+
+  // Two devices changed the same account while apart: keep the one that is further along.
+  const further = (a, b) => (b.last - a.last || b.played - a.played || b.points - a.points) > 0 ? b : a;
 
   const owns = (s, x) => x.price === 0 || s.owned.includes(x.id);
   const canBuy = (s, x) => x.price > 0 && s.points >= x.price && (x.kind === 'use' ? !x.max || s[x.id] < x.max : !owns(s, x));
@@ -88,5 +91,5 @@ globalThis.MatrixRewards = (() => {
     return t;
   };
 
-  return { LIMIT, LEVELS, drillPoints, ITEMS, REWARDS, EMPTY, points, item, upgrade, alive, settle, owns, canBuy, buy };
+  return { LIMITS, LEVELS, drillPoints, ITEMS, REWARDS, EMPTY, points, item, upgrade, alive, settle, further, owns, canBuy, buy };
 })();
