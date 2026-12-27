@@ -26,8 +26,8 @@ To put it online with GitHub Pages: Settings → Pages → Deploy from a branch 
 Optional: a unique username and a password of 5 characters or more. Without `js/config.js` filled in, the site hides them.
 
 1. In the [Firebase console](https://console.firebase.google.com) create a project (the free Spark plan is enough).
-2. Authentication → Sign-in method → enable **Email/Password**. Players never see an email: each username becomes a made-up address, which is what keeps names unique.
-3. Firestore Database → create a database, then paste `firestore.rules` into its Rules tab and publish.
+2. Security → Authentication → Sign-in method → enable **Email/Password**. Players never see an email: each username becomes a made-up address, which is what keeps names unique.
+3. Firestore → create a database (Standard edition, ID `(default)`, production mode), then paste `firestore.rules` into its Rules tab and publish.
 4. Project settings → Your apps → add a web app, and copy `apiKey` and `projectId` into `js/config.js`. Both are public by design.
 
 A forgotten password cannot be recovered.
