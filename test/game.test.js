@@ -3,6 +3,8 @@ const assert = require('node:assert/strict');
 require('../js/math.js');
 require('../js/puzzles.js');
 require('../js/rewards.js');
+require('../js/duel.js');
+require('../js/learn.js');
 const M = globalThis.MatrixMath, P = globalThis.MatrixPuzzles, W = globalThis.MatrixRewards;
 const DAYS = 3000;
 const days = Array.from({ length: DAYS }, (_, i) => P.daily(i + 1));
@@ -191,4 +193,28 @@ test('training pays less than a daily answer', () => {
   assert.deepEqual(['easy', 'medium', 'hard'].map(l => W.drillPoints(200, l)), [50, 125, 250]);
   assert.equal(W.drillPoints(1300, 'hard'), 0);
   assert.ok(W.drillPoints(200, 'hard') < W.points(200, 1, 1));
+});
+
+test('1V1: the shorter time wins, and what the other side wrote is checked', () => {
+  const D = globalThis.MatrixDuel, solved = ms => ({ ms, gaveUp: false, left: false });
+  assert.equal(D.compare(solved(1000), solved(1001)), 1);
+  assert.equal(D.compare(solved(1001), solved(1000)), -1);
+  assert.equal(D.compare(solved(1000), solved(1000)), 0);
+  assert.equal(D.compare(solved(9e6), { ms: 5, gaveUp: true, left: false }), 1);
+  assert.equal(D.compare({ ms: 5, gaveUp: true, left: false }, { ms: 0, gaveUp: false, left: true }), 0);
+  assert.deepEqual(D.result('{"ms":-5,"gaveUp":"<b>","x":1}'), { ms: 0, gaveUp: false, left: false });
+  for (const bad of ['', 'null', '{', '7<', undefined]) assert.equal(D.result(bad), null);
+  assert.deepEqual(D.game('{"mode":"paper","kind":"reduce","seed":"s","x":1}'), { mode: 'paper', kind: 'reduce', seed: 's' });
+  for (const bad of ['', '{"mode":"x","kind":"reduce","seed":"s"}', '{"mode":"paper","kind":"invert","seed":"s"}', '{"mode":"paper","kind":"reduce"}']) assert.equal(D.game(bad), null);
+});
+
+test('every lesson renders, and has one right answer that is not always first', () => {
+  const L = globalThis.MatrixLearn({ matrix: A => `<i>${show(M.toF(A))}</i>`, formula: op => `${op.k}${op.c || ''}` }), first = [];
+  L.LESSONS.forEach(({ quiz: [, options] }, i) => {
+    const html = L.lesson(i);
+    assert.doesNotMatch(html, /undefined|NaN|\[object/);
+    assert.equal(options.filter(o => o[1]).length, 1);
+    first.push(options[+html.match(/data-learn="quiz:(\d)"/)[1]][1]);
+  });
+  assert.ok(first.includes(true) && first.includes(false));
 });

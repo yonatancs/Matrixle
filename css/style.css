@@ -194,6 +194,59 @@ input {
 .tabs.two { grid-template-columns: 1fr 1fr }
 .who { display: grid; justify-items: center; gap: 2px; background: var(--paper) }
 
+/* 1V1 */
+.notice { position: sticky; top: 0; z-index: 2; display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 6px 10px; padding: 8px 16px; background: var(--sign); color: #14213f }
+.notice .line { background: none; border-color: #14213f; color: #14213f }
+.notice .main { background: #14213f; color: #fff }
+.duel .play { justify-self: center }
+.wait { display: flex; justify-content: center; gap: 10px }
+.wait i { width: 14px; height: 14px; border-radius: 3px; background: var(--fill) }
+
+/* Lessons */
+.crumb { display: flex; justify-content: space-between; align-items: center; color: var(--soft); font-size: 15px; background: var(--paper) }
+.crumb .quiet { padding-inline: 0 }
+.f { white-space: pre; unicode-bidi: isolate }
+.learn .text { display: grid; gap: 14px; background: var(--paper) }
+.learn h3 { margin: 10px 0 -8px }
+.dots, .nums { display: grid; gap: 6px; padding-inline-start: 22px }
+.dots { list-style: disc } .nums { list-style: decimal }
+.fig { margin: 0; background: var(--cell); border: 1px solid var(--line); border-radius: 10px; padding: 14px 12px }
+.fig > div, .fig .live { display: grid; gap: 12px }
+.fig figcaption { margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--line); font-size: 15px; color: var(--soft); text-align: center }
+.fig .modes { margin: 0; justify-content: center }
+.fig svg { width: 100%; max-width: 280px; height: auto; background: var(--paper); border-radius: 6px }
+.gridline { stroke: var(--rule); stroke-width: 1 } .axis { stroke: var(--soft); stroke-width: 1.5 }
+.tick { fill: var(--soft); font: 11px Assistant, Arial, sans-serif; text-anchor: middle }
+.line1, .line2 { fill: none; stroke-width: 3 } .line1 { stroke: var(--pen) } .line2 { stroke: var(--err); stroke-dasharray: 9 6 }
+.name1, .name2 { font: 700 13px var(--hand); text-anchor: middle } .name1, .eqs .r1 b { fill: var(--pen); color: var(--pen) } .name2, .eqs .r2 b { fill: var(--err); color: var(--err) }
+.name1, .name2, .tag { paint-order: stroke; stroke: var(--paper); stroke-width: 4px; stroke-linejoin: round }
+.dot { fill: var(--ink); stroke: var(--paper); stroke-width: 2 } .tag { fill: var(--ink); font: 700 13px var(--hand) }
+.shape { fill: var(--sign); fill-opacity: .45; stroke: var(--ink); stroke-width: 2 }
+.pair { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 14px 28px; direction: ltr }
+.pair > div { display: grid; justify-items: center; gap: 10px }
+.trio { display: flex; flex-wrap: wrap; justify-content: center; align-items: end; gap: 8px; font: 700 22px/1 var(--hand) }
+.trio > b { padding-bottom: 42px } .trio small { display: block; margin-bottom: 6px; text-align: center; font: 600 14px/1.2 Assistant, Arial, sans-serif; color: var(--soft) }
+.eqs { font: 600 20px/1.9 var(--hand); white-space: nowrap }
+.eqs b { font-size: 15px; margin-right: 8px }
+.taps button { font: inherit; min-width: 44px; padding: 0 6px; border: 1px solid var(--line); background: var(--cell) }
+.taps .mx button { font: 500 21px/1 var(--hand) }
+.taps [aria-pressed=true] { background: var(--sign); border-color: var(--sign); color: #14213f }
+.tell { text-align: center; min-height: 3em }
+.move { text-align: center; font: 700 21px/1.2 var(--hand); color: var(--pen) }
+.small { font-size: 15px; color: var(--soft); direction: rtl }
+.ctl { display: flex; justify-content: center; align-items: center; gap: 10px }
+.ctl.wrap { flex-wrap: wrap }
+.ctl .line, .ctl .main { padding-inline: 14px }
+.slide { display: flex; align-items: center; justify-content: center; gap: 10px; direction: ltr; font: 700 20px/1 var(--hand) }
+.slide input { width: min(100%, 260px); padding: 0; border: 0; background: none; accent-color: var(--fill) }
+.quiz { background: var(--cell); border: 2px solid var(--pen); border-radius: 10px; padding: 14px 16px; display: grid; gap: 10px }
+.learn .quiz h3 { margin: 0 }
+.answers { display: grid; gap: 8px }
+.answers button { border: 1px solid var(--line); background: var(--paper); font-weight: 600; padding: 6px 10px }
+.answers .ok, .answers .bad { color: #fff }
+.answers .ok { background: var(--ok) } .answers .bad { background: var(--bad) }
+.quiz .tell { min-height: 1.5em }
+
 /* Solution space: x = p + t·v + s·w */
 .free { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 8px; direction: ltr }
 .free button { border: 2px solid var(--pen); font: 700 20px/1.1 var(--hand); padding: 0 4px }
@@ -250,8 +303,8 @@ input {
 
 /* Results */
 .total { text-align: center }
-.total b { display: block; font: 700 clamp(64px, 22vw, 112px)/1.05 var(--hand); direction: ltr; color: var(--pen) }
-.shop .total b { font-size: clamp(44px, 15vw, 84px) }
+.total > b { display: block; font: 700 clamp(64px, 22vw, 112px)/1.05 var(--hand); direction: ltr; color: var(--pen) }
+.shop .total > b { font-size: clamp(44px, 15vw, 84px) }
 .splits { background: var(--cell); border: 1px solid var(--line); border-radius: 10px; padding: 4px 14px }
 .splits li { display: grid; grid-template-columns: 20px 1fr auto; gap: 12px; align-items: center; padding: 10px 0 }
 .splits li + li { border-top: 1px solid var(--line) }
@@ -260,7 +313,7 @@ input {
 .splits small { display: block; font-size: 14px; color: var(--soft) }
 .splits b { font: 700 21px/1 var(--hand); direction: ltr }
 .ends { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px }
-.ends > :only-child { grid-column: 1 / -1 }
+.ends > :last-child:nth-child(odd) { grid-column: 1 / -1 }
 
 /* Points, shop and prizes */
 .wallet { grid-column: 2; font: 700 17px/1 var(--hand); color: var(--ink); background: var(--cell); border: 2px solid var(--line); padding: 0 12px; white-space: nowrap }
@@ -299,4 +352,6 @@ dt { font-weight: 700; margin-top: 8px }
 @media (prefers-reduced-motion: no-preference) {
   .mx .done, .mx input.ok, .mx input.sign, .mx input.bad { animation: flip .35s }
   @keyframes flip { from { transform: scaleY(0) } }
+  .wait i { animation: wait 1.2s infinite } .wait i:nth-child(2) { animation-delay: .2s } .wait i:nth-child(3) { animation-delay: .4s }
+  @keyframes wait { 50% { opacity: .2 } }
 }

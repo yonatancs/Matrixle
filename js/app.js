@@ -1,5 +1,5 @@
 {
-  const M = globalThis.MatrixMath, P = globalThis.MatrixPuzzles, W = globalThis.MatrixRewards, A = globalThis.MatrixAccount;
+  const M = globalThis.MatrixMath, P = globalThis.MatrixPuzzles, W = globalThis.MatrixRewards, A = globalThis.MatrixAccount, D = globalThis.MatrixDuel;
   const $ = id => document.getElementById(id);
   const app = $('app'), clock = $('clock'), wallet = $('wallet');
 
@@ -9,7 +9,7 @@
   const MODES = { computer: 'מחשב', manual: 'ידני', paper: 'דף ועט' };
   const HOW = {
     computer: 'בוחרים פעולה והאתר מחשב.',
-    manual: 'בוחרים פעולות לחץ, ומחשבים לבד את השורות שהשתנו.',
+    manual: 'בוחרים פעולות לחץ, ומחשבים לבד את השורות שהשתנו. החלפת שורות נעשית לבד.',
     paper: 'פותרים בדף וכותבים כאן רק את התוצאה.',
   };
   const TASKS = {
@@ -38,12 +38,15 @@
   };
 
   const num = n => n.toLocaleString('en-US');
+  const esc = t => t.replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`); // names are typed by other people
+  const nick = t => `<bdi><b>${esc(t)}</b></bdi>`;
   const ltr = t => `\u2066${t}\u2069`; // keeps a formula left to right inside Hebrew text
 
   /* ---------- State ---------- */
   // game: {v, day, mode, practice, kind, level, seed, splits: [{ms, errors, hints, gaveUp, missed, ops, mode}], cur,
   //   phase: 'play' | 'solved' | 'done', award}. mode is the way of solving the
-  //   daily round, chosen once. kind and level belong to training (practice).
+  //   daily round, chosen once. kind and level belong to training (practice). duel: the seed of a 1V1
+  //   match, which is also practice as far as points and corrections go.
   // cur.steps: [{ops, rows}]. The site computes a step without rows; otherwise rows holds what the
   //   player typed for each changed row. cur.draft: the operations on the arrow being worked on.
   // cur.stage is 'rows' or 'space', cur.params the chosen number of parameters ('none' for no
@@ -69,7 +72,7 @@
     view = 'play'; save(); touch(); render(); scrollTo(0, 0);
   };
   const startDrill = () => start({ practice: true, ...bank.drill, seed: `drill-${Math.random()}` });
-  const save = () => { if (!game.practice) store.set('game', game); };
+  const save = () => { if (game.duel) store.set('duel', game); else if (!game.practice) store.set('game', game); };
   const daily = () => { const g = store.get('game'); return g && g.v === 2 && g.day === today() ? g : null; };
 
   const index = () => game.splits.length - (game.phase === 'play' ? 0 : 1);
@@ -94,10 +97,13 @@
     const { start: from, errors, hints, steps, mode } = game.cur;
     game.splits.push({ ms: Date.now() - from, errors, hints, gaveUp: how === 'gaveUp', missed: how === 'missed', mode, ops: steps.reduce((n, x) => n + x.ops.length, 0) });
     game.phase = 'solved';
-    save(); touch(); render();
+    if (game.duel) report({ ms: game.splits[0].ms, gaveUp: how === 'gaveUp' });
+    save(); if (!game.duel) touch();
+    render();
     if (how === 'missed') scrollTo(0, 0);
   };
   const next = () => {
+    if (game.duel) { game.phase = 'done'; save(); return openDuel(); }
     if (game.splits.length === puzzles.length) {
       game.phase = 'done'; view = 'results'; record();
     } else {
@@ -162,12 +168,13 @@
       device.drop('stats'); device.drop('game');
       touch(); sync();
     }
-    grant();
+    grant(); meet();
   };
   const leave = async () => {
+    if (match) await quit();
     await sync(); if (synced().dirty) await sync(); // the first may have begun before the last change
-    if (!synced().dirty) for (const k of ['stats', 'game', 'sync']) store.drop(k);
-    clearTimeout(timer); who = null; trouble = ''; device.drop('account');
+    if (!synced().dirty) for (const k of ['stats', 'game', 'sync', 'listed']) store.drop(k);
+    clearTimeout(timer); invites = []; notice(); who = null; trouble = ''; device.drop('account');
     bank = W.upgrade(store.get('stats'), today()); dress(); goHome();
   };
 
@@ -239,11 +246,13 @@
   const board = p => M.toF(p.type === 'invert' ? M.augment(p.matrix) : p.matrix);
   const toOp = o => ({ ...o, c: o.c && M.parse(o.c) });
   const follow = (A, ops) => ops.map(toOp).reduce(M.rowOp, A);
-  const changed = ops => [...new Set(ops.flatMap(o => (o.k === 'swap' ? [o.i, o.j] : [o.i])))].sort();
+  // The rows the player has to compute. A swap only moves rows, so the site moves them, also when
+  // they were computed earlier on the same arrow.
+  const changed = ops => ops.reduce((list, { k, i, j }) => (k === 'swap' ? list.map(r => (r === i ? j : r === j ? i : r)) : [...new Set([...list, i])]), []).sort();
   // Every matrix so far, from the given one to the current one.
   const chain = p => game.cur.steps.reduce((list, { ops, rows }) => {
-    const A = list[list.length - 1];
-    return [...list, rows ? A.map((r, i) => (rows[i] ? rows[i].map(M.parse) : r)) : follow(A, ops)];
+    const B = follow(list[list.length - 1], ops);
+    return [...list, rows ? B.map((r, i) => (rows[i] ? rows[i].map(M.parse) : r)) : B];
   }, [board(p)]);
   const current = p => chain(p).pop();
   const big = A => A.flat().some(x => Math.abs(x.n) > 9999 || x.d > 9999);
@@ -305,7 +314,7 @@
   // Manual work: the matrix, an arrow with the chosen operations, and the next matrix, where the
   // rows that changed are left for the player.
   const manualBoard = p => {
-    const { draft } = game.cur, choosing = !draft.length || ui.adding, A = current(p), rows = changed(draft);
+    const { draft } = game.cur, choosing = !draft.length || ui.adding, A = follow(current(p), draft), rows = changed(draft);
     const chips = draft.map((o, t) => `<button type="button" data-drop="${t}" aria-label="הסרת ${formula(o)}">${formula(o)} <b>×</b></button>`).join('');
     return `${past(p)}<div class="flow">${rowsBoard(p, choosing)}
       ${arrow(chips || '<em>בחרו פעולה</em>', choosing ? '' : '<button type="button" class="more" id="add-more">+ עוד פעולה</button>')}
@@ -329,14 +338,20 @@
     if (big(follow(current(puzzle()), ops))) return say('המספרים גדולים מדי. נסו פעולה אחרת.');
     if (manual) {
       // Rows that were already filled for the arrow stay, unless this operation changes them again.
-      for (const i of changed([op])) clearCells(`m-${i}-`);
+      // A swap moves them.
+      if (op.k === 'swap') {
+        const { cells } = cur, moved = Object.entries(cells).filter(([id]) => id.startsWith(`m-${op.i}-`) || id.startsWith(`m-${op.j}-`));
+        for (const [id] of moved) delete cells[id];
+        for (const [id, text] of moved) { const [, r, c] = id.split('-'); cells[`m-${+r === op.i ? op.j : op.i}-${c}`] = text; }
+      } else clearCells(`m-${op.i}-`);
       cur.draft = ops;
     } else { cur.steps.push({ ops }); cur.draft = []; clearCells('m-'); }
     ui.c = ''; ui.adding = false; cur.shown = false;
     save(); render();
   };
   const dropOp = t => {
-    for (const i of changed([game.cur.draft[t]])) clearCells(`m-${i}-`);
+    // With a swap on the arrow a row may belong elsewhere now, so everything is filled again.
+    clearCells(game.cur.draft.some(o => o.k === 'swap') ? 'm-' : `m-${game.cur.draft[t].i}-`);
     game.cur.draft.splice(t, 1);
     save(); render();
   };
@@ -505,7 +520,7 @@
     return op ? `נסו ${ltr(formula({ ...op, c: op.c && M.fmt(op.c) }))}` : 'אין מה לדרג יותר.';
   };
   const hint = () => {
-    if (!bank.hints) return;
+    if (!bank.hints || game.duel) return;
     const text = hintText(puzzle());
     game.cur.hints++;
     setBank({ ...bank, hints: bank.hints - 1 });
@@ -553,7 +568,7 @@
   };
 
   const playView = () => {
-    const p = puzzle(), head = `${steps()}<section class="task"><h2>${NAMES[p.type]}</h2>`;
+    const p = puzzle(), head = `${steps()}<section class="task"><h2>${NAMES[p.type]}</h2>${game.duel ? `<p>1V1 מול ${nick(match.foe)}, ${MODES[game.cur.mode]}</p>` : ''}`;
     if (game.phase === 'solved') {
       const s = game.splits[game.splits.length - 1], last = game.splits.length === puzzles.length;
       const onward = `<button type="button" class="main play" id="next">${last ? 'לתוצאות' : 'לחידה הבאה'}</button>
@@ -575,14 +590,15 @@
       : button('check', 'סיימתי', 'main') + (rows && !system ? button('none', 'אין הופכית') : space && !paper ? button('to-rows', 'חזרה לדירוג') : '');
     app.classList.toggle('broad', manual || paper);
     app.innerHTML = `${head}
-        ${rows && game.practice ? `<div class="modes" role="group" aria-label="איך פותרים">${Object.entries(MODES).map(([k, t]) => `<button type="button" data-mode="${k}" aria-pressed="${mode === k}">${t}</button>`).join('')}</div>` : ''}
+        ${rows && game.practice && !game.duel ? `<div class="modes" role="group" aria-label="איך פותרים">${Object.entries(MODES).map(([k, t]) => `<button type="button" data-mode="${k}" aria-pressed="${mode === k}">${t}</button>`).join('')}</div>` : ''}
         <p>${TASKS[p.type]}${rows ? ` ${HOW[mode]}` : ''}</p></section>
       <div class="board">${work(p, reducing)}</div>
       ${reducing && !filling ? panel() : ''}${space ? spacePanel(p) : ''}
       <p class="say" id="say" role="status"></p>
       <div class="acts">${acts}</div>
       ${!game.practice && acts.includes('id="check"') ? '<p class="note once">יש תשובה אחת לכל חידה. אחרי ״סיימתי״ אי אפשר לתקן.</p>' : ''}
-      <div class="foot">${bank.hints ? `<button type="button" class="quiet" id="hint">רמז (${bank.hints})</button>` : ''}<button type="button" class="quiet" id="giveup">ויתור והצגת הפתרון</button></div>`;
+      ${game.duel ? `<p class="note once" id="foe" role="status">${foeText()}</p>` : ''}
+      <div class="foot">${bank.hints && !game.duel ? `<button type="button" class="quiet" id="hint">רמז (${bank.hints})</button>` : ''}<button type="button" class="quiet" id="giveup">ויתור והצגת הפתרון</button></div>`;
     if ($('formula')) preview();
     if ($('factor')) $('factor').value = ui.c;
     fields().forEach(e => { e.value = cur.cells[e.id] || ''; });
@@ -610,7 +626,7 @@
       <p class="what">ארבע חידות מטריצות על זמן: דירוג, מערכת הומוגנית, כפל והופכית. מחר יהיו חדשות.</p></div>
       <button type="button" class="main play" id="play">${running ? 'המשך' : g ? 'לתוצאות של היום' : 'Play'}</button>
       ${running && g.phase === 'play' ? '<p class="note">התחלתם כבר היום, והשעון עדיין רץ.</p>' : ''}
-      <div class="ends"><button type="button" class="line" id="to-hard">תרגילי אימון</button><button type="button" class="line" id="to-shop">חנות ופרסים</button></div>
+      <div class="ends">${A.available ? `<button type="button" class="line" id="to-duel">${match ? 'חזרה ל־1V1' : '1V1'}</button>` : ''}<button type="button" class="line" id="to-hard">תרגילי אימון</button><button type="button" class="line" id="to-learn">למידה</button><button type="button" class="line" id="to-shop">חנות ופרסים</button></div>
       ${statsBox()}${nextPrize()}${accountBox()}`;
     if ($('who')) $('who').textContent = who.name;
     $('play').onclick = () => {
@@ -715,9 +731,197 @@
   };
   const render = () => {
     app.className = view;
-    clock.hidden = view !== 'play'; wallet.hidden = view === 'play';
-    ({ home: homeView, play: playView, results: resultsView, shop: shopView, hard: hardView, choose: chooseView, account: accountView })[view]();
+    clock.hidden = view !== 'play'; wallet.hidden = view === 'play'; notice();
+    ({ home: homeView, play: playView, results: resultsView, shop: shopView, hard: hardView, choose: chooseView, account: accountView, duel: duelView, learn: learnView })[view]();
     tick();
+  };
+
+  /* ---------- 1V1 ---------- */
+  // match: {host, id, side, foe, state, at, mode, kind, seed, mine, theirs, unsent}, or null. host and
+  //   id name the record on the server, mine and theirs are {ms, gaveUp, left} once known.
+  let match = null, invites = [], due = 0, asking = false, active = Date.now(), closed = false, count = 0;
+  const setMatch = m => { match = m; if (m) store.set('match', m); else { store.drop('match'); store.drop('duel'); } };
+  // At sign-in and when the page opens: find a match in progress, and let others find this name.
+  const meet = () => {
+    match = who ? store.get('match') : null; invites = []; closed = false; due = 0;
+    if (who && store.get('listed') !== who.name) { const user = who; D.announce(user).then(() => { if (who === user) store.set('listed', user.name); }, () => { /* tried again next time */ }); }
+  };
+  const inDuel = () => view === 'duel' || (view === 'play' && !!game.duel);
+  const secs = ms => `${time(ms)}.${Math.floor(ms / 100) % 10}`;
+  const foeText = () => (match && match.theirs ? (match.theirs.left ? `${nick(match.foe)} כבר לא במשחק. אפשר להמשיך לפתור.` : match.theirs.gaveUp ? `ויתור מהצד של ${nick(match.foe)}.` : `יש כבר פתרון מהצד של ${nick(match.foe)}: <bdi dir="ltr">${secs(match.theirs.ms)}</bdi>`) : '');
+
+  // Brings what the server says into the match, and moves the page along.
+  const take = d => {
+    const before = JSON.stringify(match), other = d[match.side === 'host' ? 'guestResult' : 'hostResult'], g = d.state === 'playing' ? D.game(d.game) : null;
+    let m = { ...match, state: d.state };
+    const round = g && g.seed !== m.seed;
+    if (round) m = { ...m, ...g, mine: null, theirs: null, unsent: false };
+    m.theirs = D.result(other) || (d.state === 'left' && m.seed ? { ms: 0, gaveUp: false, left: true } : round ? null : m.theirs || null);
+    if (JSON.stringify(m) === before) return;
+    setMatch(m);
+    if (round && inDuel() && !document.hidden) return countdown();
+    if (view === 'duel' && !count) render();
+    if ($('foe')) $('foe').innerHTML = foeText();
+    notice();
+  };
+  const track = async () => {
+    const m = match, d = await D.look(who, m.host, m.id);
+    if (match === null || match.id !== m.id) return;
+    if (!d || (m.at && Date.now() - m.at > 6 * 36e5)) { setMatch(null); flash = 'המשחק נסגר.'; if (inDuel()) { view = 'duel'; render(); } return; }
+    take(d);
+    if (match && match.unsent && match.mine) await send();
+  };
+  const send = async () => {
+    const m = match, key = m.side === 'host' ? 'hostResult' : 'guestResult';
+    const d = await D.change(who, m.host, m.id, x => ((D.game(x.game) || {}).seed === m.seed ? { [key]: JSON.stringify(m.mine) } : null));
+    if (match && match.id === m.id && match.seed === m.seed) { setMatch({ ...match, unsent: false }); if (d) take(d); }
+  };
+  const report = result => { setMatch({ ...match, mine: { ...result, left: false }, unsent: true }); send().catch(() => { /* track() sends it again */ }); };
+
+  // Asks the server every so often, and only while someone is here: often in a match, less for
+  // invitations. Stays out of the daily round.
+  const beat = () => {
+    if (!who || closed || asking || count || Date.now() < due || Date.now() - active > 10 * 60e3 || view === 'play' && !game.practice) return;
+    if (match && match.state === 'invited' && !match.late && Date.now() - match.at > D.FRESH) { setMatch({ ...match, late: true }); if (view === 'duel') render(); }
+    const live = match && !match.late && ['invited', 'accepted', 'playing'].includes(match.state), waiting = live && !(match.mine && match.theirs), own = live && (inDuel() || waiting);
+    const user = who, pause = document.hidden ? 30e3 : !live || !inDuel() ? 15e3 : waiting ? 2500 : 5000;
+    asking = true;
+    // Two players may invite each other, so invitations are also looked for while waiting for an answer.
+    Promise.all([own && track(), (!own || match.state === 'invited') && D.incoming(user).then(list => { if (who === user) { invites = list; notice(); } })])
+      .then(() => { due = Date.now() + pause; }, e => { closed = e.code === 'denied' || e.code === 'signin'; due = Date.now() + (e.code === 'busy' ? 120e3 : pause * 2); })
+      .then(() => { asking = false; });
+  };
+
+  // The line above the page: an invitation, or a match that is waiting for this player.
+  const notice = () => {
+    const el = $('notice'), daily = view === 'play' && !game.practice, call = invites[0];
+    const ready = match && (!inDuel() || view === 'duel' && document.hidden) && !match.mine && (match.state === 'accepted' || match.state === 'playing');
+    const html = daily || inDuel() && match && match.state !== 'invited' && !document.hidden ? '' : ready ? `<p>1V1 מול ${nick(match.foe)} מחכה לכם.</p><button type="button" class="main" data-act="back">למשחק</button>`
+      : call ? `<p>הזמנה ל־1V1 מ־${nick(call.name)}</p><button type="button" class="main" data-act="join">להיכנס</button><button type="button" class="line" data-act="refuse">לא עכשיו</button>` : '';
+    if (el.dataset.now !== html) { el.dataset.now = html; el.innerHTML = html; }
+    el.hidden = !html;
+    document.title = html ? '(1) Matrixle' : 'Matrixle';
+  };
+  const answer = async b => {
+    if (b.dataset.act === 'back') return openDuel();
+    const call = invites[0], user = who, join = b.dataset.act === 'join';
+    if (!call) return;
+    b.disabled = true;
+    try {
+      if (join && match) await quit();
+      const d = await D.change(user, call.host, call.id, x => (x.state === 'invited' ? { state: join ? 'accepted' : 'declined' } : null));
+      invites = invites.filter(x => x !== call);
+      if (join && who === user) {
+        if (d && d.state === 'accepted') setMatch({ host: call.host, id: call.id, side: 'guest', foe: call.name, state: 'accepted', at: Date.now() });
+        else flash = 'ההזמנה כבר לא בתוקף.';
+        openDuel();
+      }
+    } catch { b.disabled = false; $('notice').querySelector('p').textContent = 'אין חיבור לשרת. נסו שוב.'; $('notice').dataset.now = ''; return; }
+    notice();
+  };
+
+  let flash = '', typedFoe = ''; // a message to show once on the 1V1 screen
+  const openDuel = () => {
+    const saved = store.get('duel');
+    // A puzzle that was already started goes on, with its clock.
+    if (match && match.seed && !match.mine && saved && saved.duel === match.seed && saved.phase !== 'done') { load(saved); view = 'play'; }
+    else view = 'duel';
+    due = 0; render(); scrollTo(0, 0);
+    if (view === 'duel' && match && match.state === 'playing' && !match.mine) countdown();
+  };
+  // Three seconds of warning, and then the same puzzle on both sides.
+  const countdown = () => {
+    if (count) return;
+    const { seed } = match;
+    count = 3; view = 'duel'; render(); scrollTo(0, 0);
+    const down = setInterval(() => {
+      if (!match || match.seed !== seed || view !== 'duel') { clearInterval(down); count = 0; return; }
+      if (--count) return render();
+      clearInterval(down);
+      load({ v: 2, day: today(), practice: true, duel: seed, kind: match.kind, level: 'medium', seed, splits: [], cur: fresh(match.mode), phase: 'play' });
+      view = 'play'; save(); render(); scrollTo(0, 0);
+    }, 1000);
+  };
+  const sendInvite = async () => {
+    const name = $('rival').value, b = $('invite'), user = who;
+    if (!A.clean(name)) return say(PROBLEMS.name);
+    b.disabled = true; say('רק רגע…', false);
+    try { const m = await D.invite(user, name); if (who !== user) return; typedFoe = ''; setMatch(m); due = 0; if (view === 'duel') render(); }
+    catch (e) {
+      if (!b.isConnected) return;
+      b.disabled = false;
+      say({ self: 'אי אפשר להזמין את עצמכם.', missing: 'לא מצאנו שחקן בשם הזה. אם יש לו חשבון, צריך להיכנס איתו לאתר פעם אחת ואז לנסות שוב.', denied: '1V1 עוד לא הופעל באתר.' }[e.code] || PROBLEMS[e.code] || 'משהו השתבש. נסו שוב.');
+    }
+  };
+  const chooseMatch = async mode => {
+    const m = match, game = { mode, kind: Math.random() < 0.5 ? 'reduce' : 'homogeneous', seed: `duel-${m.id}-${Date.now().toString(36)}` };
+    app.querySelectorAll('[data-match]').forEach(b => { b.disabled = true; });
+    try {
+      const d = await D.change(who, m.host, m.id, x => (x.state === 'left' ? null : { state: 'playing', game: JSON.stringify(game), hostResult: '', guestResult: '' }));
+      if (match && match.id === m.id) { if (d) take(d); else await track(); }
+    } catch { if (view === 'duel') { render(); say('אין חיבור לשרת. נסו שוב.'); } }
+  };
+  // Leaving tells the other player. A result that was not sent yet goes with it.
+  const quit = async () => {
+    const m = match, user = who;
+    setMatch(null); count = 0;
+    if (!m || m.state === 'declined' || m.state === 'left') return;
+    try { await D.change(user, m.host, m.id, () => ({ state: m.state === 'invited' ? 'cancelled' : 'left', ...(m.unsent ? { [m.side === 'host' ? 'hostResult' : 'guestResult']: JSON.stringify(m.mine) } : {}) })); } catch { /* the other side sees no answer */ }
+  };
+
+  const duelView = () => {
+    const head = (title, text) => `<section class="total"><h2>${title}</h2><p>${text}</p></section>`, out = (text = 'יציאה מהמשחק') => `<div class="foot"><button type="button" class="quiet" id="quit">${text}</button></div>`;
+    const line = '<p class="say" id="say" role="status"></p>', m = match;
+    const ways = () => `<div class="ways">${Object.entries(MODES).map(([k, t]) => `<button type="button" data-match="${k}"><b>${t}</b><span>${HOW[k]}</span></button>`).join('')}</div>`;
+    if (!who) { app.innerHTML = `${head('1V1', 'שני שחקנים, אותה מטריצה. מי פותר מהר יותר?')}<p class="note once">כדי להזמין ולקבל הזמנות צריך חשבון.</p><button type="button" class="main play" id="to-account">הרשמה או כניסה</button>`; return; }
+    if (!m) {
+      app.innerHTML = `${head('1V1', 'שני שחקנים, אותה מטריצה. מי פותר מהר יותר? אין כאן נקודות.')}
+        <form class="panel entry" id="inviting"><label for="rival">את מי מזמינים?</label><input id="rival" dir="auto" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="${A.NAME_MAX}" placeholder="שם משתמש">
+        ${line}<button class="main" id="invite">שליחת הזמנה</button></form>
+        <p class="note once">ההזמנה מופיעה בצד השני כשהאתר פתוח שם.</p>`;
+      $('rival').value = typedFoe; $('rival').focus({ preventScroll: true });
+      if (flash) { say(flash); flash = ''; }
+      return;
+    }
+    const foe = nick(m.foe);
+    if (count) { app.innerHTML = `<section class="total"><h2>1V1 מול ${foe}</h2><p>${NAMES[m.kind]}, ${MODES[m.mode]}</p><b role="status">${count}</b></section>`; return; }
+    if (m.state === 'invited') {
+      const { late } = m;
+      app.innerHTML = head(late ? 'אין תשובה' : 'ההזמנה נשלחה', late ? `לא הגיעה תשובה מ־${foe}.` : `מחכים לתשובה מ־${foe}. כשהאתר פתוח שם, ההזמנה מופיעה תוך כמה שניות.`) + (late ? '' : '<p class="wait" aria-hidden="true"><i></i><i></i><i></i></p>') + out(late ? 'הזמנה חדשה' : 'ביטול ההזמנה');
+    } else if (m.state === 'declined' || m.state === 'cancelled') app.innerHTML = head('לא הפעם', `${m.state === 'declined' ? 'ההזמנה נדחתה מהצד של' : 'ההזמנה בוטלה מהצד של'} ${foe}.`) + out('הזמנה חדשה');
+    else if (m.mine) {
+      const row = (name, r) => `<li><i class="q${r ? (r.gaveUp || r.left ? 2 : 0) : ''}"></i><span>${name}</span><b dir="${r && !r.gaveUp && !r.left ? 'ltr' : 'rtl'}">${!r ? 'עוד באמצע' : r.left ? 'יציאה' : r.gaveUp ? 'ויתור' : secs(r.ms)}</b></li>`;
+      const won = m.theirs && D.compare(m.mine, m.theirs), solved = r => !r.gaveUp && !r.left;
+      const title = !m.theirs ? (solved(m.mine) ? 'סיימתם!' : 'ויתרתם') : won > 0 ? 'ניצחתם!' : won < 0 ? 'הפסדתם הפעם' : solved(m.mine) ? 'תיקו' : 'אף אחד לא פתר';
+      app.innerHTML = `${head(title, m.theirs ? `${NAMES[m.kind]}, ${MODES[m.mode]}` : `מחכים ל־${foe}.`)}
+        <ol class="splits">${row('אתם', m.mine)}${row(foe, m.theirs)}</ol>
+        ${!m.theirs ? '' : m.state === 'left' ? `<p class="note once">${foe} כבר לא במשחק.</p>` : m.side === 'host' ? `<section><h3>עוד משחק?</h3>${ways()}</section>` : `<p class="note once">עוד משחק? הבחירה אצל ${foe}, והמשחק יתחיל כאן לבד.</p>`}${line}${out(m.state === 'left' ? 'הזמנה חדשה' : undefined)}`;
+    } else if (m.state === 'left') app.innerHTML = head('המשחק נגמר', `${foe} כבר לא במשחק.`) + out('הזמנה חדשה');
+    else if (m.state === 'accepted') app.innerHTML = (m.side === 'host' ? head(`${foe} במשחק`, 'איך פותרים? הבחירה היא לשניכם, והשעון מתחיל אחרי שלוש שניות.') + ways() : head(`1V1 מול ${foe}`, `מחכים לבחירה של ${foe}: מחשב, ידני או דף ועט.`) + '<p class="wait" aria-hidden="true"><i></i><i></i><i></i></p>') + line + out();
+    else app.innerHTML = head(`1V1 מול ${foe}`, 'רק רגע…') + out();
+  };
+
+  /* ---------- Lessons ---------- */
+  const lessons = globalThis.MatrixLearn({ matrix, formula });
+  let reading = null; // the open lesson, or null for the list
+  const learnView = () => {
+    if (reading === null) {
+      app.innerHTML = `<section class="total"><h2>למידה</h2><p>מה זו מטריצה, איך פותרים, למה זה עובד וכמה פתרונות יש. בכל שיעור יש ציור שאפשר להפעיל ושאלה לסיום.</p></section><div class="ways">${lessons.menu()}</div>`;
+      return;
+    }
+    const { drill } = lessons.LESSONS[reading], to = (i, text, cls) => (lessons.LESSONS[i] ? `<button type="button" class="${cls}" data-lesson="${i}">${text}</button>` : '');
+    app.innerHTML = `<div class="crumb"><button type="button" class="quiet" id="to-learn">כל השיעורים</button><span>שיעור ${reading + 1} מתוך ${lessons.LESSONS.length}</span></div>${lessons.lesson(reading)}
+      ${drill ? `<button type="button" class="line" data-drill="${drill}" data-level="easy">לתרגל: ${NAMES[drill]}</button>` : ''}
+      <div class="ends">${to(reading - 1, 'לשיעור הקודם', 'line')}${to(reading + 1, 'לשיעור הבא', 'main') || '<button type="button" class="main" id="to-hard">לתרגילי אימון</button>'}</div>`;
+  };
+  const openLesson = i => { view = 'learn'; reading = i; render(); scrollTo(0, 0); };
+  // Redraws only the figure that was pressed, and keeps the focus on the same button.
+  const learnPress = code => {
+    const id = lessons.press(code), box = id && app.querySelector(`[data-fig="${id}"]`);
+    if (!box) return;
+    if (id === 'quiz') box.outerHTML = lessons.redraw(id); else box.firstElementChild.innerHTML = lessons.redraw(id);
+    const same = app.querySelector(`[data-learn="${code}"]`);
+    if (same) same.focus({ preventScroll: true });
   };
 
   /* ---------- Events ---------- */
@@ -726,11 +930,12 @@
   app.addEventListener('input', e => {
     if (e.target.id === 'factor') { ui.c = e.target.value; preview(); return; }
     if (e.target.id === 'username') { typedName = e.target.value; return; }
+    if (e.target.dataset.slide) { app.querySelector('.live').innerHTML = lessons.slide(e.target.dataset.slide, e.target.value); return; }
     if (!e.target.matches('.mx input')) return;
     e.target.className = '';
     game.cur.cells[e.target.id] = e.target.value; save();
   });
-  app.addEventListener('submit', e => { e.preventDefault(); if (e.target.id === 'account') submitAccount(); else apply(); });
+  app.addEventListener('submit', e => { e.preventDefault(); if (e.target.id === 'account') submitAccount(); else if (e.target.id === 'inviting') sendInvite(); else apply(); });
 
   // Enter never checks an answer: after the last empty field it only moves to the finish button.
   const advance = () => {
@@ -776,15 +981,23 @@
       ui[d.pick] = row;
       return render();
     }
-    if (d.mode && game.practice) {
+    if (d.learn) return learnPress(d.learn);
+    if (d.lesson) return openLesson(+d.lesson);
+    if (d.match) return chooseMatch(d.match);
+    if (b.id === 'to-duel') return openDuel();
+    if (b.id === 'quit') { b.disabled = true; return quit().then(openDuel); }
+    if (b.id === 'to-learn') { view = 'learn'; reading = null; render(); return scrollTo(0, 0); }
+    if (d.mode && game.practice && !game.duel) {
       setBank({ ...bank, mode: d.mode });
       game.cur.mode = d.mode; ui.adding = false; save();
       return render();
     }
     if (d.drop) return dropOp(+d.drop);
     if (d.drill || d.level) {
-      setBank({ ...bank, drill: { ...bank.drill, ...(d.drill ? { kind: d.drill } : { level: d.level }) } });
-      return render();
+      const from = view;
+      setBank({ ...bank, drill: { ...bank.drill, ...(d.drill ? { kind: d.drill } : {}), ...(d.level ? { level: d.level } : {}) } });
+      view = 'hard'; render();
+      return from === 'hard' ? undefined : scrollTo(0, 0);
     }
     if (b.id === 'add-more' || b.id === 'stop-adding') { ui.adding = b.id === 'add-more'; return render(); }
     if (b.id === 'next-step') return nextStep();
@@ -818,15 +1031,21 @@
   // A tab left open overnight shows the new day when it comes back, and what other devices saved.
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) { if (who && synced().dirty) sync(); return; }
+    due = 0; active = Date.now(); notice(); // and ask about 1V1 at once
+    if (view === 'duel' && !count && match && match.state === 'playing' && !match.mine) return openDuel();
     if (view === 'home') render();
     if (view !== 'play') sync();
   });
   setInterval(tick, 250);
+  setInterval(beat, 500);
+  for (const type of ['pointerdown', 'pointermove', 'keydown']) document.addEventListener(type, () => { active = Date.now(); });
+  $('notice').addEventListener('click', e => { const b = e.target.closest('button'); if (b) answer(b); });
   dress();
   // The first visit starts with the account screen, which can be skipped.
   if (A.available && !who && !device.get('guest') && !bank.played && !store.get('game')) view = 'account';
   store.set('stats', bank);
   grant();
+  meet();
   render();
   sync();
 }

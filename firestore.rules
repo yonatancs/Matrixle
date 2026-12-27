@@ -9,5 +9,32 @@ service cloud.firestore {
         && request.resource.data.name is string && request.resource.data.name.size() <= 20
         && request.resource.data.data is string && request.resource.data.data.size() <= 60000;
     }
+
+    // A player's key is the first part of the made-up email that belongs to their username.
+    function player() { return request.auth != null && request.auth.token.email.matches('[0-9a-f]{40}@players[.]example[.]com'); }
+    function me() { return request.auth.token.email.split('@')[0]; }
+
+    // Which usernames exist, for inviting. A name can be looked up but not listed.
+    match /names/{key} {
+      allow get: if player();
+      allow create, update: if player() && key == me()
+        && request.resource.data.keys().hasOnly(['name'])
+        && request.resource.data.name is string && request.resource.data.name.size() <= 20;
+    }
+
+    // 1V1: one record per host. Only the two players see it, and the guest can only answer.
+    match /duels/{key} {
+      function short(text, most) { return text is string && text.size() <= most; }
+      function valid(d) {
+        return d.keys().hasOnly(['id', 'name', 'guest', 'state', 'game', 'hostResult', 'guestResult'])
+          && short(d.id, 40) && short(d.name, 20) && short(d.guest, 40) && short(d.state, 12)
+          && short(d.game, 200) && short(d.hostResult, 200) && short(d.guestResult, 200);
+      }
+      allow get: if player() && (key == me() || resource.data.guest == me());
+      allow list: if player() && resource.data.guest == me();
+      allow create: if player() && key == me() && valid(request.resource.data);
+      allow update: if player() && valid(request.resource.data) && (key == me()
+        || (resource.data.guest == me() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['state', 'guestResult'])));
+    }
   }
 }
