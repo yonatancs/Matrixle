@@ -129,3 +129,39 @@ test('results saved by the first version still load', () => {
   assert.equal(W.upgrade(old, 6).streak, 2);
   assert.deepEqual(W.upgrade(null, 6), W.EMPTY);
 });
+
+test('the daily puzzles never change once they are out', () => {
+  const hash = require('node:crypto').createHash('sha1');
+  for (const d of days) hash.update(JSON.stringify(d));
+  assert.equal(hash.digest('hex'), '60a3b1e6c17bf94d14a5ea91101bba6abeddbfa1');
+});
+
+for (const level of ['easy', 'medium', 'hard']) test(`Hard mode, ${level}: every exercise is sound`, () => {
+  const kinds = {}, rows = { easy: 2, medium: 3, hard: 4 }[level];
+  let singular = 0, fractions = 0;
+  for (let i = 0; i < 400; i++) {
+    const round = P.drill(`t${i}`, 'all', level);
+    assert.deepEqual(round.map(p => p.type), P.TYPES);
+    const [reduce, hom, mult, inv] = round;
+    for (const p of [reduce, hom]) {
+      assert.equal(p.matrix.length, rows);
+      assert.ok(!M.isRref(p.matrix, p.unknowns));
+      const s = M.solve(p.matrix, p.unknowns), kind = p.type + (s ? s.basis.length : 'none');
+      kinds[kind] = (kinds[kind] || 0) + 1;
+      assert.ok(!s || M.satisfies(p.matrix, p.unknowns, s.point) && s.basis.length <= 2);
+    }
+    assert.ok(reduce.matrix.some(r => r[reduce.unknowns] !== 0));
+    assert.ok(M.eqM(mult.answer, M.mulM(M.toF(mult.a), M.toF(mult.b))));
+    if (!inv.answer) { singular++; assert.ok(M.rref(inv.matrix).rank < inv.matrix.length); }
+    else if (inv.answer.flat().some(x => x.d > 1)) fractions++;
+  }
+  assert.ok(singular > 80 && singular < 160, `singular ${singular}`);
+  if (level === 'hard') assert.equal(fractions, 400 - singular);
+  assert.ok(kinds.reducenone && kinds.reduce0 && kinds.reduce1 && kinds.homogeneous0 && kinds.homogeneous1, JSON.stringify(kinds));
+});
+
+test('Hard mode pays less than a daily answer', () => {
+  assert.deepEqual(['easy', 'medium', 'hard'].map(l => W.drillPoints(200, l)), [50, 125, 250]);
+  assert.equal(W.drillPoints(1300, 'hard'), 0);
+  assert.ok(W.drillPoints(200, 'hard') < W.points(200, 1, 1));
+});

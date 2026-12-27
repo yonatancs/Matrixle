@@ -4,6 +4,15 @@ globalThis.MatrixRewards = (() => {
 
   const points = (seconds, correct, streak) => Math.max(0, LIMIT - seconds) * correct * streak;
 
+  // Hard mode pays per solved exercise, by its own time, without the streak. Even the hard
+  // level gives a quarter of what one daily answer gives.
+  const LEVELS = [
+    { id: 'easy', name: 'קל', divide: 20 },
+    { id: 'medium', name: 'בינוני', divide: 8 },
+    { id: 'hard', name: 'קשה', divide: 4 },
+  ];
+  const drillPoints = (seconds, level) => Math.floor(Math.max(0, LIMIT - seconds) / LEVELS.find(x => x.id === level).divide);
+
   // kind: 'use' items are counted and used up, 'skin' and 'marks' are bought once.
   const ITEMS = [
     { id: 'hints', kind: 'use', price: 1500, name: 'רמז', text: 'מציע את פעולת השורה הבאה, או ממלא תשובה אחת.' },
@@ -33,7 +42,7 @@ globalThis.MatrixRewards = (() => {
     { days: 100, points: 300000 },
   ];
 
-  const EMPTY = { v: 2, last: 0, played: 0, streak: 0, longest: 0, best: null, points: 0, hints: 0, freezes: 0, owned: [], skin: 'notebook', marks: 'squares' };
+  const EMPTY = { v: 2, last: 0, played: 0, streak: 0, longest: 0, best: null, points: 0, hints: 0, freezes: 0, owned: [], skin: 'notebook', marks: 'squares', mode: 'computer', drill: { kind: 'reduce', level: 'easy' } };
 
   // The first version had other puzzles and no points, so a round already played today may be played again.
   const upgrade = (saved, today) => {
@@ -79,5 +88,5 @@ globalThis.MatrixRewards = (() => {
     return t;
   };
 
-  return { LIMIT, ITEMS, REWARDS, EMPTY, points, item, upgrade, alive, settle, owns, canBuy, buy };
+  return { LIMIT, LEVELS, drillPoints, ITEMS, REWARDS, EMPTY, points, item, upgrade, alive, settle, owns, canBuy, buy };
 })();
