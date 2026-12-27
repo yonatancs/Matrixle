@@ -41,13 +41,14 @@
   const ltr = t => `\u2066${t}\u2069`; // keeps a formula left to right inside Hebrew text
 
   /* ---------- State ---------- */
-  // game: {v, day, mode, practice, kind, level, seed, splits: [{ms, errors, hints, gaveUp, ops, mode}], cur,
+  // game: {v, day, mode, practice, kind, level, seed, splits: [{ms, errors, hints, gaveUp, missed, ops, mode}], cur,
   //   phase: 'play' | 'solved' | 'done', award}. mode is the way of solving the
   //   daily round, chosen once. kind and level belong to training (practice).
   // cur.steps: [{ops, rows}]. The site computes a step without rows; otherwise rows holds what the
   //   player typed for each changed row. cur.draft: the operations on the arrow being worked on.
   // cur.stage is 'rows' or 'space', cur.params the chosen number of parameters ('none' for no
-  //   solution), cur.cells the typed text by input id, cur.shown whether mistakes are marked.
+  //   solution), cur.cells the typed text by input id, cur.shown whether mistakes are marked. After a wrong answer
+  //   in the daily round, cur.fault says what was wrong and cur.marks colours the typed cells by id.
   let view = 'home', game = null, puzzles = [];
   let bank = W.upgrade(store.get('stats'), today()); // points, streak and purchases
   const setBank = s => { bank = s; store.set('stats', s); dress(); touch(); };
@@ -73,25 +74,28 @@
 
   const index = () => game.splits.length - (game.phase === 'play' ? 0 : 1);
   const puzzle = () => puzzles[index()];
-  const quality = s => (s.gaveUp ? 2 : s.errors ? 1 : 0);
+  const isRight = s => !s.gaveUp && !s.missed;
+  const quality = s => (!isRight(s) ? 2 : s.errors ? 1 : 0);
   const total = () => game.splits.reduce((s, x) => s + x.ms, 0) + (game.phase === 'play' ? Date.now() - game.cur.start : 0);
 
   const record = () => {
     if (game.practice) {
-      const earned = game.splits.reduce((sum, x) => sum + (x.gaveUp ? 0 : W.drillPoints(Math.floor(x.ms / 1000), game.level)), 0);
+      const earned = game.splits.reduce((sum, x) => sum + (isRight(x) ? W.drillPoints(Math.floor(x.ms / 1000), game.level) : 0), 0);
       game.award = { earned };
       return setBank({ ...bank, points: bank.points + earned });
     }
     const ms = total();
-    const done = W.settle(bank, { day: game.day, ms, seconds: Math.floor(ms / 1000), correct: game.splits.filter(s => !s.gaveUp).length, total: puzzles.length, mode: game.mode });
+    const done = W.settle(bank, { day: game.day, ms, seconds: Math.floor(ms / 1000), correct: game.splits.filter(isRight).length, total: puzzles.length, mode: game.mode });
     if (done) { game.award = done.award; setBank(done.stats); }
   };
 
-  const finish = gaveUp => {
+  // how: undefined when solved, 'gaveUp', or 'missed' for a wrong answer in the daily round.
+  const finish = how => {
     const { start: from, errors, hints, steps, mode } = game.cur;
-    game.splits.push({ ms: Date.now() - from, errors, hints, gaveUp, mode, ops: steps.reduce((n, x) => n + x.ops.length, 0) });
+    game.splits.push({ ms: Date.now() - from, errors, hints, gaveUp: how === 'gaveUp', missed: how === 'missed', mode, ops: steps.reduce((n, x) => n + x.ops.length, 0) });
     game.phase = 'solved';
     save(); touch(); render();
+    if (how === 'missed') scrollTo(0, 0);
   };
   const next = () => {
     if (game.splits.length === puzzles.length) {
@@ -391,7 +395,17 @@
   /* ---------- סיימתי: nothing is judged before this ---------- */
   const answerBoard = p => `${matrix(p.a)}<span>·</span>${matrix(p.b)}<div class="new"><span>=</span>${inputs('cell', p.answer.length, p.answer[0].length)}</div>`;
   const fields = () => [...app.querySelectorAll('.mx input')];
-  const wrong = text => { game.cur.errors++; game.cur.shown = true; save(); say(text); };
+  const paint = marks => fields().forEach(e => { e.className = marks[e.id] || ''; });
+  // marks: colours of the typed cells by id, where the answer was typed. The daily round takes one
+  // answer, so a wrong one ends the puzzle without points. In training it can be corrected.
+  const wrong = (text, marks) => {
+    const { cur } = game;
+    cur.errors++; cur.shown = true;
+    if (!game.practice) { cur.fault = text; cur.marks = marks; return finish('missed'); }
+    save(); render(); paint(marks || {}); say(text);
+    const first = fields().find(e => e.className && e.className !== 'ok');
+    if (first) first.focus({ preventScroll: true });
+  };
   const filled = () => {
     const bad = fields().find(e => !M.parse(e.value));
     if (!bad) return true;
@@ -400,13 +414,10 @@
     return false;
   };
 
-  // Colours typed entries against the answer. Returns whether all are right.
+  // Checks the typed entries against the answer; without one (no inverse) they are all wrong.
   const compare = want => {
-    const list = fields();
-    list.forEach((e, i) => { const v = M.parse(e.value); e.className = !want ? 'bad' : M.eq(v, want[i]) ? 'ok' : M.eq(v, M.neg(want[i])) ? 'sign' : 'bad'; });
-    const first = list.find(e => e.className !== 'ok');
-    if (first) { wrong('עוד לא. תקנו את התאים המסומנים.'); first.focus(); }
-    return !first;
+    const marks = Object.fromEntries(fields().map((e, i) => { const v = M.parse(e.value); return [e.id, !want ? 'bad' : M.eq(v, want[i]) ? 'ok' : M.eq(v, M.neg(want[i])) ? 'sign' : 'bad']; }));
+    if (Object.values(marks).every(c => c === 'ok')) finish(); else wrong('התאים המסומנים לא נכונים.', marks);
   };
   // Is F the canonical form of this puzzle's matrix? Where there is no solution, reducing the
   // coefficients is enough, so the constants beside them may differ.
@@ -416,14 +427,13 @@
     if (p.type === 'invert') return !!p.answer && M.eqM(F, R);
     return M.solve(p.matrix, n) ? M.eqM(F, R) : F.slice(rank).some(r => r[n].n);
   };
-  // Redraws after a wrong answer, so marked steps show, and then says what is wrong.
-  const wrongSteps = text => { wrong(text); render(); say(text); };
 
   const checkInverse = p => {
-    if (game.cur.mode === 'paper') { if (filled() && compare(p.answer && p.answer.flat())) finish(false); return; }
-    if (isFinal(p, current(p))) return finish(false);
+    if (game.cur.mode === 'paper') { if (filled()) compare(p.answer && p.answer.flat()); return; }
+    if (isFinal(p, current(p))) return finish();
     const bad = mistake(p);
-    wrongSteps(bad ? `יש טעות חישוב בצעד ${bad.step}.` : 'עוד לא. בצד שמאל צריכה להיות מטריצת היחידה.');
+    // In training the answer is not given away: there may be no inverse at all.
+    wrong(bad ? `יש טעות חישוב בצעד ${bad.step}.` : p.answer || game.practice ? 'בצד שמאל צריכה להיות מטריצת היחידה.' : 'למטריצה הזאת אין הופכית.', {});
   };
   const checkSystem = p => {
     const { params, mode } = game.cur, paper = mode === 'paper';
@@ -432,25 +442,24 @@
     const truth = M.solve(p.matrix, p.unknowns), count = params === (truth ? truth.basis.length : 'none');
     const marks = count && truth ? judge(p) : {}, right = count && Object.values(marks).every(Boolean);
     const F = paper ? paperMatrix(p) : current(p), final = isFinal(p, F), bad = mistake(p);
-    if (right && final) return finish(false);
-    const text = [final ? '' : paper ? 'תקנו את המטריצה הסופית.' : bad ? `יש טעות חישוב בצעד ${bad.step}.` : 'המטריצה עוד לא בצורה קנונית.',
-      right ? 'מרחב הפתרונות נכון.' : count ? 'תקנו את הווקטורים המסומנים.' : 'מספר הפרמטרים לא נכון.'].join(' ').trim();
-    wrongSteps(text);
+    if (right && final) return finish();
+    const text = [final ? '' : paper ? 'המטריצה הסופית לא נכונה.' : bad ? `יש טעות חישוב בצעד ${bad.step}.` : 'המטריצה לא בצורה קנונית.',
+      right ? 'מרחב הפתרונות נכון.' : count ? 'הווקטורים המסומנים לא נכונים.' : 'מספר הפרמטרים לא נכון.'].join(' ').trim();
     const { R } = M.rref(p.matrix, p.unknowns);
-    for (const e of fields()) {
-      const [kind, a, b] = e.id.split('-');
+    wrong(text, Object.fromEntries(fields().map(({ id }) => {
+      const [kind, a, b] = id.split('-');
       // Without a solution the constants have more than one right value, so they are not marked.
-      const good = kind === 'v' ? marks[a] : final || (truth || +b < p.unknowns ? M.eq(F[a][b], R[a][b]) : undefined);
-      e.className = good === undefined ? '' : good ? 'ok' : 'bad';
-    }
+      const good = kind === 'v' ? !!marks[a] : final || (truth || +b < p.unknowns ? M.eq(F[a][b], R[a][b]) : undefined);
+      return [id, good === undefined ? '' : good ? 'ok' : 'bad'];
+    })));
   };
   const check = () => {
     const p = puzzle();
     if (isSystem(p)) checkSystem(p);
     else if (p.type === 'invert') checkInverse(p);
-    else if (filled() && compare(p.answer.flat())) finish(false);
+    else if (filled()) compare(p.answer.flat());
   };
-  const noInverse = () => (puzzle().answer ? wrong('למטריצה הזאת יש הופכית.') : finish(false));
+  const noInverse = () => (puzzle().answer ? wrong('למטריצה הזאת יש הופכית.') : finish());
 
   // Fills the first wrong or empty row of a typed matrix. Returns its index, or -1.
   const fillRow = (prefix, want, single) => {
@@ -512,9 +521,9 @@
     if (p.type === 'multiply') return `${matrix(p.a)}<span>·</span>${matrix(p.b)}<div class="new"><span>=</span>${matrix(p.answer, done)}</div>`;
     if (p.type === 'invert') return p.answer ? matrix(M.rref(M.augment(p.matrix), width(p)).R, done, width(p)) : matrix(M.augment(p.matrix), undefined, width(p));
     const truth = M.solve(p.matrix, p.unknowns);
-    // The player's own way of writing the solutions, unless they gave up.
-    const own = s.gaveUp || !truth ? truth && { p: truth.point, t: truth.basis[0], s: truth.basis[1] } : typed(p);
-    return `${matrix(s.gaveUp ? M.rref(p.matrix).R : s.mode === 'paper' ? paperMatrix(p) : current(p), done, width(p))}
+    // The player's own way of writing the solutions, if it was right.
+    const own = !isRight(s) || !truth ? truth && { p: truth.point, t: truth.basis[0], s: truth.basis[1] } : typed(p);
+    return `${matrix(!isRight(s) ? M.rref(p.matrix).R : s.mode === 'paper' ? paperMatrix(p) : current(p), done, width(p))}
       <div class="new">${spaceForm(p, truth ? truth.basis.length : 'none', (part, r) => cell(own[part][r], 'done'))}</div>`;
   };
   const why = p => {
@@ -524,14 +533,33 @@
     return '';
   };
 
+  // The puzzle as the player works on it.
+  const work = (p, reducing) => {
+    const { mode } = game.cur, manual = mode === 'manual';
+    return !isRows(p) ? answerBoard(p) : mode === 'paper' ? paperBoard(p) : manual && reducing ? manualBoard(p) : (manual ? past(p) : '') + rowsBoard(p, reducing);
+  };
+  // After a wrong answer in the daily round: what was wrong, the player's answer, and the right one.
+  const missedView = (p, s, head, onward) => {
+    const { fault, marks, mode } = game.cur;
+    app.classList.toggle('broad', isRows(p) && mode !== 'computer');
+    app.innerHTML = `${head}</section><div class="solved lost" role="status"><strong>לא נכון</strong><p>${fault} אין נקודות על החידה הזאת.</p>${onward}</div>
+      ${marks ? `<h3>התשובה שלכם</h3><div class="board">${work(p, false)}</div>${isSystem(p) ? spacePanel(p) : ''}` : ''}
+      <h3>הפתרון הנכון</h3><div class="board">${solvedBoard(p, s)}</div>${why(p) ? `<p class="solved">${why(p)}</p>` : ''}`;
+    fields().forEach(e => { e.value = game.cur.cells[e.id] || ''; e.readOnly = true; e.tabIndex = -1; });
+    app.querySelectorAll('.free button').forEach(b => { b.disabled = true; });
+    paint(marks || {});
+  };
+
   const playView = () => {
     const p = puzzle(), head = `${steps()}<section class="task"><h2>${NAMES[p.type]}</h2>`;
     if (game.phase === 'solved') {
       const s = game.splits[game.splits.length - 1], last = game.splits.length === puzzles.length;
-      app.innerHTML = `${head}</section><div class="board">${solvedBoard(p, s)}</div>
+      const onward = `<button type="button" class="main play" id="next">${last ? 'לתוצאות' : 'לחידה הבאה'}</button>
+        ${last ? '' : '<p class="note">השעון עצר. הוא ימשיך עם החידה הבאה.</p>'}`;
+      if (s.missed) missedView(p, s, head, onward);
+      else app.innerHTML = `${head}</section><div class="board">${solvedBoard(p, s)}</div>
         <div class="solved" role="status"><strong>${s.gaveUp ? 'זה הפתרון' : `נפתר תוך <bdi dir="ltr">${time(s.ms)}</bdi>`}</strong>${why(p) ? `<p>${why(p)}</p>` : ''}
-        <button type="button" class="main play" id="next">${last ? 'לתוצאות' : 'לחידה הבאה'}</button>
-        ${last ? '' : '<p class="note">השעון עצר. הוא ימשיך עם החידה הבאה.</p>'}</div>`;
+        ${onward}</div>`;
       return $('next').focus({ preventScroll: true });
     }
     const { cur } = game, { mode } = cur, system = isSystem(p), rows = isRows(p);
@@ -547,10 +575,11 @@
     app.innerHTML = `${head}
         ${rows && game.practice ? `<div class="modes" role="group" aria-label="איך פותרים">${Object.entries(MODES).map(([k, t]) => `<button type="button" data-mode="${k}" aria-pressed="${mode === k}">${t}</button>`).join('')}</div>` : ''}
         <p>${TASKS[p.type]}${rows ? ` ${HOW[mode]}` : ''}</p></section>
-      <div class="board">${!rows ? answerBoard(p) : paper ? paperBoard(p) : manual && reducing ? manualBoard(p) : (manual ? past(p) : '') + rowsBoard(p, reducing)}</div>
+      <div class="board">${work(p, reducing)}</div>
       ${reducing && !filling ? panel() : ''}${space ? spacePanel(p) : ''}
       <p class="say" id="say" role="status"></p>
       <div class="acts">${acts}</div>
+      ${!game.practice && acts.includes('id="check"') ? '<p class="note once">יש תשובה אחת לכל חידה. אחרי ״סיימתי״ אי אפשר לתקן.</p>' : ''}
       <div class="foot">${bank.hints ? `<button type="button" class="quiet" id="hint">רמז (${bank.hints})</button>` : ''}<button type="button" class="quiet" id="giveup">ויתור והצגת הפתרון</button></div>`;
     if ($('formula')) preview();
     if ($('factor')) $('factor').value = ui.c;
@@ -591,13 +620,13 @@
 
   // The way of solving is chosen before the daily round, before the clock starts, and is kept to its end.
   const chooseView = () => {
-    app.innerHTML = `<section class="total"><h2>איך פותרים היום?</h2><p>הבחירה היא לכל האתגר, ואי אפשר להחליף באמצע. השעון מתחיל מיד אחרי הבחירה.</p></section>
+    app.innerHTML = `<section class="total"><h2>איך פותרים היום?</h2><p>הבחירה היא לכל האתגר, ואי אפשר להחליף באמצע. השעון מתחיל מיד אחרי הבחירה.</p><p>לכל חידה יש תשובה אחת. אם טועים, אין עליה נקודות וממשיכים לחידה הבאה.</p></section>
       <div class="ways">${Object.entries(MODES).map(([k, t]) => `<button type="button" data-choose="${k}"><b>${t}</b><span>${HOW[k]}</span><small>הנקודות מחושבות מתוך ${W.LIMITS[k] / 60} דקות</small></button>`).join('')}</div>
       <p class="note">בכפל מטריצות תמיד מחשבים לבד.</p>`;
   };
 
-  const splitNote = (s, p) => [s.gaveUp ? 'ויתור' : s.errors === 1 ? 'טעות אחת' : s.errors ? `${s.errors} טעויות` : 'בלי טעויות',
-    isRows(p) && !s.gaveUp ? (s.mode === 'paper' ? MODES.paper : `${s.mode ? `${MODES[s.mode]}, ` : ''}${s.ops} פעולות שורה`) : '',
+  const splitNote = (s, p) => [s.missed ? 'תשובה לא נכונה' : s.gaveUp ? 'ויתור' : s.errors === 1 ? 'טעות אחת' : s.errors ? `${s.errors} טעויות` : 'בלי טעויות',
+    isRows(p) && isRight(s) ? (s.mode === 'paper' ? MODES.paper : `${s.mode ? `${MODES[s.mode]}, ` : ''}${s.ops} פעולות שורה`) : '',
     s.hints === 1 ? 'רמז אחד' : s.hints ? `${s.hints} רמזים` : ''].filter(Boolean).join(', ');
   const resultText = () => `Matrixle #${game.day}, ${MODES[game.mode]}\n⏱ ${time(total())}  ${game.splits.map(s => W.item(bank.marks).marks[quality(s)]).join('')}${game.award ? `\n${num(game.award.earned)} נק׳, רצף ${game.award.streak}` : ''}\n${location.href.split(/[?#]/)[0]}`;
 
@@ -626,7 +655,7 @@
   };
 
   const resultsView = () => {
-    const solved = game.splits.filter(s => !s.gaveUp).length, all = puzzles.length, full = solved === all, drill = game.practice;
+    const solved = game.splits.filter(isRight).length, all = puzzles.length, full = solved === all, drill = game.practice;
     app.innerHTML = `<section class="total"><h2>${drill ? `תרגיל אימון, רמה ${levelName(game.level)}` : `סיבוב ${game.day}, ${MODES[game.mode]}`}</h2><b>${time(total())}</b>
       <p>${all === 1 ? (full ? 'התרגיל נפתר.' : 'הפעם ויתרתם.') : full ? 'כל ארבע החידות נפתרו.' : `נפתרו ${solved} מתוך ${all}${drill ? '.' : ', ולכן הזמן לא נכנס לשיא.'}`}</p></section>
       ${drill ? (game.award.earned ? `<section class="award"><b>+${num(game.award.earned)}</b><p>נקודות</p></section>` : '') : awardBox(game.award)}
@@ -774,7 +803,7 @@
     if (b.id === 'none') return noInverse();
     if (b.id === 'next') return next();
     if (b.id === 'giveup') {
-      if (d.sure) return finish(true);
+      if (d.sure) return finish('gaveUp');
       d.sure = '1'; b.textContent = 'בטוח? לחיצה נוספת תציג את הפתרון';
     }
   });

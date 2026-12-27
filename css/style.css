@@ -209,6 +209,10 @@ input {
 .say.err { color: var(--err) }
 .solved { display: grid; justify-items: center; gap: 12px; text-align: center }
 .solved strong { font: 700 26px/1.2 var(--hand) }
+.lost strong { color: var(--bad) }
+.lost ~ h3 { margin: 10px 0 0; text-align: center }
+.lost ~ .panel button:disabled { opacity: 1 }
+.once { text-align: center; background: var(--paper) }
 .foot { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 20px }
 .foot .quiet { color: var(--soft) }
 
