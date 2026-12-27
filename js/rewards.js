@@ -52,6 +52,13 @@ globalThis.MatrixRewards = (() => {
     return s;
   };
 
+  // Accounts that start with points, by username. Given once, so they can be spent like any others.
+  const GIFTS = new Map([['admin1', 67000], ['admin2', 67000]]);
+  const gift = (s, name) => {
+    const points = GIFTS.get(name.toLowerCase());
+    return !points || s.gifted ? s : { ...s, points: Math.max(s.points, points), gifted: true };
+  };
+
   // The streak as it stands today: a missed day is forgiven while there is a freeze for it.
   const alive = (s, today) => (today - s.last - 1 <= s.freezes ? s.streak : 0);
 
@@ -91,5 +98,5 @@ globalThis.MatrixRewards = (() => {
     return t;
   };
 
-  return { LIMITS, LEVELS, drillPoints, ITEMS, REWARDS, EMPTY, points, item, upgrade, alive, settle, further, owns, canBuy, buy };
+  return { LIMITS, LEVELS, drillPoints, ITEMS, REWARDS, EMPTY, points, item, upgrade, gift, alive, settle, further, owns, canBuy, buy };
 })();

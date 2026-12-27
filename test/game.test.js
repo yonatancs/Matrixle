@@ -129,6 +129,15 @@ test('of two copies of an account, the one further along wins', () => {
   }
 });
 
+test('admin accounts are given their points once', () => {
+  const s = { ...W.EMPTY, points: 300 };
+  for (const name of ['admin1', 'admin2', 'Admin1']) assert.equal(W.gift(s, name).points, 67000);
+  for (const name of ['admin', 'admin3', 'admin11', 'dana', 'constructor']) assert.equal(W.gift(s, name), s);
+  const spent = { ...W.gift(s, 'admin1'), points: 10 };
+  assert.equal(W.gift(spent, 'admin1'), spent);
+  assert.equal(W.gift({ ...s, points: 70000 }, 'admin2').points, 70000);
+});
+
 test('the shop charges once and refuses what cannot be paid', () => {
   let s = { ...W.EMPTY, points: 8000 };
   s = W.buy(s, 'sunset');

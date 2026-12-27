@@ -117,9 +117,10 @@
     edits++; store.set('sync', { ...synced(), dirty: true });
     clearTimeout(timer); timer = setTimeout(sync, 1500);
   };
+  const grant = () => { const s = who ? W.gift(bank, who.name) : bank; if (s !== bank) setBank(s); };
   const adopt = ({ data, version }) => {
     store.set('stats', W.upgrade(data.stats, today())); store.set('game', data.game); store.set('sync', { version, dirty: false });
-    bank = store.get('stats'); dress();
+    bank = store.get('stats'); dress(); grant();
     if (view === 'home' || view === 'shop') render();
   };
   // Both sides changed: keep the one that is further along, whole.
@@ -161,6 +162,7 @@
       device.drop('stats'); device.drop('game');
       touch(); sync();
     }
+    grant();
   };
   const leave = async () => {
     await sync(); if (synced().dirty) await sync(); // the first may have begun before the last change
@@ -824,6 +826,7 @@
   // The first visit starts with the account screen, which can be skipped.
   if (A.available && !who && !device.get('guest') && !bank.played && !store.get('game')) view = 'account';
   store.set('stats', bank);
+  grant();
   render();
   sync();
 }
