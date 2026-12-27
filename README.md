@@ -23,7 +23,7 @@ To put it online with GitHub Pages: Settings → Pages → Deploy from a branch 
 
 ## Accounts
 
-Optional: a unique username and a password of 5 characters or more. Without `js/config.js` filled in, the site hides them.
+Optional: a unique username and a password of 5 characters or more. The site is connected to the Firebase project in `js/config.js`; with empty settings there, it hides accounts. To connect another project:
 
 1. In the [Firebase console](https://console.firebase.google.com) create a project (the free Spark plan is enough).
 2. Security → Authentication → Sign-in method → enable **Email/Password**. Players never see an email: each username becomes a made-up address, which is what keeps names unique.
