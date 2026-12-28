@@ -1,6 +1,6 @@
 // The four puzzles of a round, generated from a seed: the same seed gives everyone the same round.
 globalThis.MatrixPuzzles = (() => {
-  const { rref, rowOp, augment, inverse, mulM, toF } = globalThis.MatrixMath;
+  const { rref, rowOp, augment, inverse, mulM, toF, solve, fmt } = globalThis.MatrixMath;
 
   // Day 1 of the game. The day number follows the player's own calendar date.
   const FIRST_DAY = Date.UTC(2026, 11, 27);
@@ -195,5 +195,38 @@ globalThis.MatrixPuzzles = (() => {
   // Training: one type of exercise, or 'all' four, at a level.
   const drill = (seed, kind, level) => build(`${seed}/${level}`, kind === 'all' ? TYPES : [kind], LEVELS[level]);
 
-  return { dayNumber, daily, drill, TYPES };
+  /* ---------- Matrices that players build for each other ---------- */
+  // n equations with n unknowns: n rows of n + 1 whole numbers from −9 to 9.
+  const REACH = 9;
+  const custom = matrix => ({ type: 'reduce', matrix, unknowns: matrix.length });
+  // What is wrong with a built matrix: 'range', 'free' when its answer needs more than two
+  // parameters, or 'long' when the answer or the way to it has numbers that are hard to write. '' is fine.
+  const flaw = matrix => {
+    const n = matrix.length;
+    if (!matrix.flat().every(x => Number.isInteger(x) && Math.abs(x) <= REACH)) return 'range';
+    const { rank, ops } = rref(matrix, n);
+    if (rank < n - 2) return 'free';
+    const small = B => B.flat().every(x => Math.abs(x.n) <= 9999 && x.d <= 9999), truth = solve(matrix, n);
+    let B = toF(matrix);
+    return ops.every(op => small(B = rowOp(B, op))) && (!truth || [truth.point, ...truth.basis].flat().every(x => fmt(x).length <= 8)) ? '' : 'long';
+  };
+  const write = matrix => matrix.map(row => row.join(',')).join(';');
+  // The matrix in a text that another player sent, or null when it is not a fair one of this size.
+  const given = (text, n) => {
+    const matrix = String(text || '').split(';').map(row => row.split(',').map(x => (/^-?\d$/.test(x) ? +x : NaN)));
+    return matrix.length === n && matrix.every(row => row.length === n + 1) && !flaw(matrix) ? matrix : null;
+  };
+  // A fair matrix to begin from.
+  const invent = n => {
+    const r = random(`invent-${Math.random()}`);
+    for (let tries = 0; ; tries++) {
+      // Fewer large numbers the longer it takes.
+      const most = Math.max(3, REACH - Math.floor(tries / 40)), matrix = Array.from({ length: n }, () => Array.from({ length: n + 1 }, () => r.int(-most, most)));
+      if (zeros(matrix) <= 2 && !flaw(matrix)) return matrix;
+    }
+  };
+  // How many row operations the usual way takes. It sets what a built matrix pays.
+  const effort = matrix => rref(matrix, matrix.length).ops.length;
+
+  return { dayNumber, daily, drill, TYPES, REACH, custom, flaw, write, given, invent, effort };
 })();

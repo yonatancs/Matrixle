@@ -26,10 +26,10 @@ service cloud.firestore {
 
     // Battles: one record each, seen only by its players. The host may change the settings and
     // drop players who did not answer. Everyone else changes only what they say themselves, and
-    // nobody can change a result once it is there.
+    // nobody can change a result, or a matrix they built, once it is there.
     match /battles/{id} {
       function entry(e) {
-        return e.keys().hasOnly(['on', 'look', 'ready', 'ms', 'end']) && e.on is bool && short(e.look, 90) && short(e.ready, 40) && e.ms is int && e.ms >= 0 && short(e.end, 10);
+        return e.keys().hasOnly(['on', 'look', 'ready', 'ms', 'end', 'm']) && (!('m' in e) || short(e.m, 200)) && e.on is bool && short(e.look, 90) && short(e.ready, 40) && e.ms is int && e.ms >= 0 && short(e.end, 10);
       }
       function valid(d) {
         return d.keys().hasOnly(['host', 'players', 'names', 'wait', 'set', 'p']) && short(d.set, 40)
@@ -45,6 +45,7 @@ service cloud.firestore {
         && request.resource.data.host == resource.data.host
         && request.resource.data.p.diff(resource.data.p).affectedKeys().hasOnly([me()])
         && (!(me() in resource.data.p) || resource.data.p[me()].end == '' || request.resource.data.p[me()] == resource.data.p[me()])
+        && (!(me() in resource.data.p) || !('m' in resource.data.p[me()]) || request.resource.data.p[me()].get('m', '') == resource.data.p[me()].m)
         && (me() == resource.data.host || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['p', 'wait'])
           && request.resource.data.wait == resource.data.wait.removeAll([me()])));
     }

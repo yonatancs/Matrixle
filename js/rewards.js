@@ -15,6 +15,9 @@ globalThis.MatrixRewards = (() => {
   const level = id => LEVELS.find(x => x.id === id);
   const drillPoints = (seconds, id) => Math.floor(Math.max(0, level(id).limit - seconds) / level(id).divide);
 
+  // A matrix that a player built pays by the work in it, so an empty one is not worth much.
+  const buildLevel = effort => (effort >= 14 ? 'hard' : effort >= 7 ? 'medium' : 'easy');
+
   // days: a streak prize. wins: free from this many battles won. Everything else has a price.
   // kind: 'use' items are counted and used up, the others are bought once and one of each kind is
   // in use: 'skin', 'marks', and what the avatar wears (drawn in js/avatar.js).
@@ -98,7 +101,7 @@ globalThis.MatrixRewards = (() => {
     { days: 100, points: 300000 },
   ];
 
-  const EMPTY = { v: 2, last: 0, played: 0, streak: 0, longest: 0, best: null, points: 0, hints: 0, freezes: 0, owned: [], skin: 'notebook', marks: 'squares', color: 'blue', hat: 'no-hat', face: 'no-face', clothes: 'no-clothes', hold: 'no-hold', mode: 'computer', drill: { kind: 'reduce', level: 'easy' }, fights: 0, wins: 0, fight: { mode: 'computer', level: 'medium' } };
+  const EMPTY = { v: 2, last: 0, played: 0, streak: 0, longest: 0, best: null, points: 0, hints: 0, freezes: 0, owned: [], skin: 'notebook', marks: 'squares', color: 'blue', hat: 'no-hat', face: 'no-face', clothes: 'no-clothes', hold: 'no-hold', mode: 'computer', drill: { kind: 'reduce', level: 'easy' }, fights: 0, wins: 0, fight: { mode: 'computer', level: 'medium', kind: 'solve', size: '4' } };
 
   // The first version had other puzzles and no points, so a round already played today may be played again.
   const upgrade = (saved, today) => {
@@ -167,5 +170,5 @@ globalThis.MatrixRewards = (() => {
     return t;
   };
 
-  return { LIMITS, LEVELS, level, drillPoints, ITEMS, REWARDS, EMPTY, points, item, upgrade, gift, alive, settle, merge, owns, canBuy, buy };
+  return { LIMITS, LEVELS, level, drillPoints, buildLevel, ITEMS, REWARDS, EMPTY, points, item, upgrade, gift, alive, settle, merge, owns, canBuy, buy };
 })();

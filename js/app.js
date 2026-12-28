@@ -3,7 +3,7 @@
   const $ = id => document.getElementById(id);
   const app = $('app'), clock = $('clock'), wallet = $('wallet');
 
-  const NAMES = { reduce: 'דירוג מטריצה', homogeneous: 'מערכת הומוגנית', multiply: 'כפל מטריצות', invert: 'מטריצה הופכית' };
+  const NAMES = { reduce: 'דירוג מטריצה', homogeneous: 'מערכת הומוגנית', multiply: 'כפל מטריצות', invert: 'מטריצה הופכית', build: 'בניית מטריצה' };
   // How the player works: the site computes each row operation, the player computes it,
   // or everything is done on paper and only the result is typed.
   const MODES = { computer: 'מחשב', manual: 'ידני', paper: 'דף ועט' };
@@ -46,7 +46,8 @@
   // game: {v, day, mode, practice, kind, level, seed, splits: [{ms, errors, hints, gaveUp, missed, ops, mode}], cur,
   //   phase: 'play' | 'solved' | 'done', award}. mode is the way of solving the
   //   daily round, chosen once. kind and level belong to training (practice). duel: the id of a battle,
-  //   which is also practice as far as points and corrections go.
+  //   which is also practice as far as points and corrections go. given: the matrix that the other
+  //   player built, in a battle of the kind 'build'.
   // cur.steps: [{ops, rows}]. The site computes a step without rows; otherwise rows holds what the
   //   player typed for each changed row. cur.draft: the operations on the arrow being worked on.
   // cur.stage is 'rows' or 'space', cur.params the chosen number of parameters ('none' for no
@@ -64,7 +65,7 @@
     if (g.cur.ops) g.cur = { ...fresh(), ...g.cur, mode: 'computer', steps: g.cur.ops.map(op => ({ ops: [op] })), ops: undefined };
     if (!g.practice && !g.mode) g.mode = g.cur.mode || 'computer'; // rounds begun before the choice existed
     game = g;
-    puzzles = g.practice ? P.drill(g.seed, g.kind, g.level) : P.daily(g.day);
+    puzzles = g.given ? [P.custom(g.given)] : g.practice ? P.drill(g.seed, g.kind, g.level) : P.daily(g.day);
     resetUi();
   };
   const start = extra => {
@@ -909,13 +910,15 @@
   };
 
   // The line above the page: a battle that waits for this player, an invitation, or a friend request.
-  const about = s => `${levelName(s.level)}, ${MODES[s.mode]}`;
+  const about = s => (s.kind === 'multiply' ? levelName(s.level) : `${s.kind === 'build' ? `${s.level}×${s.level}` : levelName(s.level)}, ${MODES[s.mode]}`);
+  // The same with the kind of battle, where it was chosen.
+  const fullAbout = s => `${s.kind === 'multiply' || s.kind === 'build' ? `${NAMES[s.kind]}, ` : ''}${about(s)}`;
   const notice = () => {
     const el = $('notice'), s = match && match.s, playing = view === 'play' || count, call = invites[0], ask = asks[0];
     const button = (act, text, cls = 'main') => `<button type="button" class="${cls}" data-act="${act}">${text}</button>`;
     const html = playing && !document.hidden || view === 'play' && !game.practice ? ''
       : s && live(s) && !match.mine && (!inDuel() || s.started) ? `<p>הקרב מול ${nicks(rest(s))} ${s.started ? 'התחיל' : 'מחכה לכם'}.</p>${button('back', 'לקרב')}`
-      : call ? `<p>הזמנה לקרב מ־${nick(call.players[0].name)}: ${about(call)}${call.players.length > 2 ? `, ${call.players.length} שחקנים` : ''}</p>${button('join', 'להיכנס')}${button('refuse', 'לא עכשיו', 'line')}`
+      : call ? `<p>הזמנה לקרב מ־${nick(call.players[0].name)}: ${fullAbout(call)}${call.players.length > 2 ? `, ${call.players.length} שחקנים` : ''}</p>${button('join', 'להיכנס')}${button('refuse', 'לא עכשיו', 'line')}`
       : ask && view !== 'friends' ? `<p>בקשת חברות מ־${nick(ask.name)}</p>${button('befriend', 'לאשר')}${button('ignore', 'לא', 'line')}` : '';
     if (el.dataset.now !== html) { el.dataset.now = html; el.innerHTML = html; }
     el.hidden = !html;
@@ -962,7 +965,9 @@
       if (!match || match.id !== id || view !== 'duel') { clearInterval(down); count = 0; return; }
       if (--count) return render();
       clearInterval(down);
-      load({ v: 2, day: today(), practice: true, duel: id, kind: s.kind, level: s.level, seed: `battle-${id}`, splits: [], cur: fresh(s.mode), phase: 'play' });
+      const { given } = s.kind === 'build' ? rest(s)[0] : {};
+      store.drop('making');
+      load({ v: 2, day: today(), practice: true, duel: id, kind: s.kind, level: given ? W.buildLevel(P.effort(given)) : s.level, given, seed: `battle-${id}`, splits: [], cur: fresh(s.kind === 'multiply' ? 'computer' : s.mode), phase: 'play' });
       view = 'play'; save(); render(); scrollTo(0, 0);
     }, 1000);
   };
@@ -981,9 +986,10 @@
   const sendInvite = () => {
     const typed = $('rival').value.split(',').map(A.clean).filter(Boolean), chosen = pals.list.filter(x => x.yes && party.includes(x.key));
     if (!typed.length && !chosen.length) return say(pals.list.some(x => x.yes) ? 'בחרו חברים או כתבו שם משתמש.' : PROBLEMS.name);
+    if (bank.fight.kind === 'build' && typed.length + chosen.length > 1) return say('בקרב בניית מטריצה משחקים אחד מול אחד. בחרו שחקן אחד.');
     if (typed.length + chosen.length > B.MOST - 1) return say(`אפשר להזמין עד ${B.MOST - 1} שחקנים.`);
     say('רק רגע…', false);
-    invite($('invite'), async user => [...chosen, ...await Promise.all(typed.map(n => C.lookup(user, n)))], bank.fight);
+    invite($('invite'), async user => [...chosen, ...await Promise.all(typed.map(n => C.lookup(user, n)))], { ...bank.fight, level: bank.fight.kind === 'build' ? bank.fight.size : bank.fight.level });
   };
   // Changes the battle on the screen and shows the result.
   const act = (b, work) => { const { id } = match; doing(b, async user => { const s = await work(user, id); if (match && match.id === id) { take(s); due = 0; if (view === 'duel' && !count) redraw(); } }); };
@@ -999,9 +1005,35 @@
   const heading = (title, text = '', icon = '') => `<section class="total">${icon}<h2>${title}</h2>${text ? `<p>${text}</p>` : ''}</section>`;
   const needAccount = (title, text, icon) => { app.innerHTML = `${heading(title, text, icon)}<p class="note once">בשביל זה צריך חשבון.</p><button type="button" class="main play" id="to-account">הרשמה או כניסה</button>`; };
   const line = '<p class="say" id="say" role="status"></p>', dots = '<p class="wait" aria-hidden="true"><i></i><i></i><i></i></p>';
-  // The level and the way of solving, for a battle.
-  const fightBox = now => `<div class="choices levels" role="group" aria-label="רמה">${W.LEVELS.map(x => `<button type="button" data-fight="level:${x.id}" aria-pressed="${now.level === x.id}"><b>${x.name}</b><small>עד ${num(W.drillPoints(0, x.id))} נק׳</small></button>`).join('')}</div>
-    <div class="modes" role="group" aria-label="איך פותרים">${Object.entries(MODES).map(([k, t]) => `<button type="button" data-fight="mode:${k}" aria-pressed="${now.mode === k}">${t}</button>`).join('')}</div><p class="note">${HOW[now.mode]}</p>`;
+  // What the battle is about, and then its level or size, and the way of solving.
+  const FIGHTS = { solve: ['דירוג', 'פותרים מערכת משוואות.'], multiply: ['כפל מטריצות', 'כופלים שתי מטריצות.'], build: ['בניית מטריצה', 'רק לשני שחקנים. כל אחד בונה מטריצה, והשני פותר אותה. מי שפותר מהר יותר מנצח.'] };
+  const kindBox = now => `<div class="choices three" role="group" aria-label="סוג הקרב">${Object.entries(FIGHTS).map(([k, [t]]) => `<button type="button" data-fight="kind:${k}" aria-pressed="${now === k}">${t}</button>`).join('')}</div><p class="note">${FIGHTS[now][1]}</p>`;
+  const fightBox = now => `${now.kind === 'build'
+    ? `<div class="choices three levels" role="group" aria-label="גודל">${['3', '4', '5'].map(n => `<button type="button" data-fight="size:${n}" aria-pressed="${now.size === n}"><b><bdi dir="ltr">${n}×${n}</bdi></b><small>${n} משוואות</small></button>`).join('')}</div>`
+    : `<div class="choices levels" role="group" aria-label="רמה">${W.LEVELS.map(x => `<button type="button" data-fight="level:${x.id}" aria-pressed="${now.level === x.id}"><b>${x.name}</b><small>עד ${num(W.drillPoints(0, x.id))} נק׳</small></button>`).join('')}</div>`}
+    ${now.kind === 'multiply' ? '' : `<div class="modes" role="group" aria-label="איך פותרים">${Object.entries(MODES).map(([k, t]) => `<button type="button" data-fight="mode:${k}" aria-pressed="${now.mode === k}">${t}</button>`).join('')}</div><p class="note">${HOW[now.mode]}</p>`}`;
+  /* The matrix that this player builds for the other one: {id: the battle, cells: the typed text by input id}. */
+  const making = () => { const m = store.get('making'); return m && match && m.id === match.id ? m : { id: match.id, cells: {} }; };
+  const built = n => { const { cells } = making(), M0 = Array.from({ length: n }, (_, i) => Array.from({ length: n + 1 }, (_, j) => M.parse(cells[`b-${i}-${j}`] || ''))); return M0.map(r => r.map(x => x && (x.d === 1 ? x.n : NaN))); };
+  const FLAWS = { range: `בכל תא צריך להיות מספר שלם מ־${ltr(`−${P.REACH}`)} עד ${P.REACH}.`, free: 'יש כאן יותר מדי שורות תלויות: בתשובה יכולים להיות לכל היותר 2 פרמטרים.', long: 'בדרך לפתרון יוצאים מספרים ארוכים מדי. נסו להקטין כמה מספרים או להוסיף אפסים.' };
+  // What the matrix in the cells is worth, while it is being built.
+  const worth = n => {
+    const A0 = built(n), left = A0.flat().filter(x => x === null).length;
+    if (left) return `עוד ${left === 1 ? 'תא אחד' : `${left} תאים`}. כל תא: מספר שלם מ־${ltr(`−${P.REACH}`)} עד ${P.REACH}.`;
+    const flaw = P.flaw(A0), truth = !flaw && M.solve(A0, n);
+    return flaw ? FLAWS[flaw] : `${!truth ? 'למערכת הזאת אין פתרון' : truth.basis.length ? `בתשובה יש ${truth.basis.length === 1 ? 'פרמטר אחד' : '2 פרמטרים'}` : 'יש פתרון אחד'}, ובדרך הרגילה מגיעים אליו ב־${P.effort(A0)} פעולות שורה.`;
+  };
+  const makeView = (s, out) => {
+    const n = +s.level, me = own(s), foe = rest(s)[0];
+    if (me.given) { app.innerHTML = `${heading('המטריצה שלכם נשלחה', `מחכים למטריצה של ${nick(foe.name)}. ברגע שהיא מוכנה הקרב מתחיל.`)}<div class="board">${matrix(me.given, undefined, n)}</div>${dots}${line}${out()}`; return; }
+    app.innerHTML = `${heading('בונים מטריצה', `${nick(foe.name)} צריכים לפתור את המטריצה שתבנו, ואתם את שלהם. ${foe.given ? 'המטריצה שלהם כבר מוכנה.' : 'גם הם בונים עכשיו.'}`)}
+      <div class="board">${inputs('b', n, n + 1, n)}</div>
+      <p class="note once" id="worth" role="status">${worth(n)}</p>${line}
+      <button type="button" class="main play" id="give">המטריצה מוכנה</button>
+      <div class="foot"><button type="button" class="quiet" id="invent">מילוי אקראי</button><button type="button" class="quiet" id="wipe">ניקוי</button></div>${pad()}${out()}`;
+    const { cells } = making();
+    fields().forEach(e => { e.value = cells[e.id] || ''; });
+  };
   const lookOf = x => ({ ...V.unpack(x.look || (pals.cards[x.key] || {}).look), first: x.key === champ.key });
   // Everybody's avatars. mood(x) and under(x) are for one player.
   const crowd = (list, mood, under = () => '') => `<div class="crowd n${list.length}">${list.map((x, i) => `${i === 1 && list.length === 2 ? '<i>VS</i>' : ''}<div>${avatar(x.me ? outfit() : lookOf(x), mood(x))}${x.me ? '<b>אתם</b>' : nick(x.name)}${under(x)}</div>`).join('')}</div>`;
@@ -1015,7 +1047,8 @@
         <form class="panel entry" id="inviting"><h3>את מי מזמינים?</h3>
         ${list.length ? `<div class="chips" role="group" aria-label="חברים">${list.map(x => `<button type="button" data-party="${x.key}" aria-pressed="${party.includes(x.key)}">${V.draw(lookOf(x), { plain: true, mood: 'happy' })}${nick(x.name)}</button>`).join('')}</div>` : ''}
         <label for="rival">${list.length ? 'או לפי שם משתמש' : 'שם משתמש'}</label><input id="rival" dir="auto" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="אפשר כמה, עם פסיק ביניהם">
-        <h3>איזו מטריצה?</h3>${fightBox(bank.fight)}
+        <h3>איזה קרב?</h3>${kindBox(bank.fight.kind || 'solve')}
+        ${fightBox(bank.fight)}
         ${line}<button class="main" id="invite">שליחת הזמנה</button></form>
         <p class="note once">ההזמנה מופיעה אצל מי שהאתר פתוח אצלו.</p>
         <div class="ends">${part('to-friends', undefined, 'line')}${part('to-top', undefined, 'line')}</div>`;
@@ -1029,15 +1062,16 @@
     if (s.off) { app.innerHTML = heading('לא הפעם', `הקרב בוטל מהצד של ${nick(s.players[0].name)}.`) + out('לקרב חדש'); return; }
     if (match.mine) { app.innerHTML = fightEnd(s, out); if (s.over && !match.seen) setMatch({ ...match, seen: true }); return; }
     if (s.started) { app.innerHTML = heading('הקרב מתחיל', 'רק רגע…') + out(); return; }
+    if (s.agreed) return makeView(s, out);
     const waiting = others.filter(x => x.state === 'wait'), here = others.filter(x => x.state === 'on');
     const status = x => `<small class="${x.ready ? 'yes' : ''}">${x.state === 'wait' ? 'עוד אין תשובה' : x.state === 'out' ? 'לא הפעם' : x.ready ? 'מוכנים ✓' : 'עוד לא מוכנים'}</small>`;
     const text = !others.length ? 'אף אחד לא נכנס הפעם.' : waiting.length ? `מחכים לתשובה מ־${nicks(waiting)}. ההזמנה מופיעה שם תוך כמה שניות, אם האתר פתוח.`
-      : !me.ready ? 'כולם כאן. הקרב מתחיל כשכולם לוחצים ״מוכנים״.' : `מחכים שילחצו ״מוכנים״: ${nicks(here.filter(x => !x.ready))}.`;
-    app.innerHTML = `${heading(about(s), text)}
+      : !me.ready ? (s.kind === 'build' ? 'כולם כאן. אחרי ״מוכנים״ כל אחד בונה מטריצה לשני.' : 'כולם כאן. הקרב מתחיל כשכולם לוחצים ״מוכנים״.') : `מחכים שילחצו ״מוכנים״: ${nicks(here.filter(x => !x.ready))}.`;
+    app.innerHTML = `${heading(fullAbout(s), text)}
       ${crowd(s.players, x => (x.state !== 'on' ? 'asleep' : x.ready ? 'happy' : 'waiting'), status)}
       ${others.length ? `<button type="button" class="${me.ready ? 'line' : 'main'} play" id="ready">${me.ready ? 'רגע, עוד לא' : 'מוכנים'}</button>` : ''}${line}
       ${host ? `${waiting.map(x => `<button type="button" class="quiet" data-without="${x.key}">להתחיל בלי ${nick(x.name)}</button>`).join('')}
-        ${others.length ? `<details class="panel"><summary>שינוי הרמה או הדרך</summary>${fightBox(s)}<p class="note">אחרי שינוי, כולם לוחצים שוב ״מוכנים״.</p></details>` : ''}` : ''}
+        ${others.length ? `<details class="panel"><summary>${s.kind === 'build' ? 'שינוי הגודל או הדרך' : s.kind === 'multiply' ? 'שינוי הרמה' : 'שינוי הרמה או הדרך'}</summary>${fightBox({ ...s, size: s.level })}<p class="note">אחרי שינוי, כולם לוחצים שוב ״מוכנים״.</p></details>` : ''}` : ''}
       ${out(others.length ? undefined : 'לקרב חדש')}`;
     if (flash) { say(flash); flash = ''; }
   };
@@ -1186,6 +1220,7 @@
     if (e.target.dataset.slide) { app.querySelector('.live').innerHTML = lessons.slide(e.target.dataset.slide, e.target.value); return; }
     if (!e.target.matches('.mx input')) return;
     e.target.className = '';
+    if (view === 'duel') { const m = making(); m.cells[e.target.id] = e.target.value; store.set('making', m); $('worth').textContent = worth(+match.s.level); return; }
     game.cur.cells[e.target.id] = e.target.value; save();
   });
   app.addEventListener('submit', e => { e.preventDefault(); if (e.target.id === 'account') submitAccount(); else if (e.target.id === 'inviting') sendInvite(); else if (e.target.id === 'befriending') befriend(); else apply(); });
@@ -1194,7 +1229,7 @@
   const advance = () => {
     if (field.id === 'factor') return apply();
     const list = fields(), i = list.indexOf(field), empty = [...list.slice(i + 1), ...list.slice(0, i)].find(e => !e.value);
-    (empty || $('check') || $('next-step')).focus();
+    (empty || $('check') || $('next-step') || $('give')).focus();
   };
   // The keypad must not take focus away from the field.
   app.addEventListener('pointerdown', e => { if (e.target.closest('.pad')) e.preventDefault(); });
@@ -1238,7 +1273,7 @@
     if (d.lesson) return openLesson(+d.lesson);
     if (d.fight) {
       const [k, v] = d.fight.split(':');
-      if (match) return act(b, (user, id) => B.settle(user, id, { mode: match.s.mode, level: match.s.level, [k]: v }));
+      if (match) return act(b, (user, id) => B.settle(user, id, { mode: match.s.mode, level: match.s.level, [k === 'size' ? 'level' : k]: v }));
       setBank({ ...bank, fight: { ...bank.fight, [k]: v } }); redraw();
       return refocus(`[data-fight="${d.fight}"]`);
     }
@@ -1247,6 +1282,16 @@
     if (b.id === 'ready') {
       const { set } = match.s, yes = !own(match.s).ready;
       return act(b, async (user, id) => { const s = await B.ready(user, id, yes ? set : '', myLook()); if (yes && s && s.set !== set) flash = 'הרמה או הדרך השתנו בדיוק עכשיו. אם זה מתאים, לוחצים שוב ״מוכנים״.'; return s; });
+    }
+    if (b.id === 'give') {
+      const A0 = built(+match.s.level), flaw = !A0.flat().includes(null) && P.flaw(A0);
+      if (A0.flat().includes(null)) return filled();
+      return flaw ? say(FLAWS[flaw]) : act(b, (user, id) => B.give(user, id, A0));
+    }
+    if (b.id === 'invent' || b.id === 'wipe') {
+      const cells = {};
+      if (b.id === 'invent') P.invent(+match.s.level).forEach((r, i) => r.forEach((x, j) => { cells[`b-${i}-${j}`] = M.fmt(M.F(x)); }));
+      store.set('making', { id: match.id, cells }); redraw(); return refocus(`#${b.id}`);
     }
     if (b.id === 'again') { const { s } = match; return invite(b, async () => rest(s), s); }
     if (b.id === 'to-friends') return openFriends();

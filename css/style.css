@@ -171,6 +171,7 @@ input {
 .choices button { background: var(--cell); border: 2px solid var(--line); min-height: 52px; font-weight: 600; line-height: 1.2; padding: 6px }
 .choices:not(.levels) button:nth-child(5) { grid-column: 1 / -1 }
 .choices [aria-pressed=true] { background: var(--fill); border-color: var(--fill); color: var(--onfill) }
+.choices.three { grid-template-columns: repeat(3, minmax(0, 1fr)) }
 .levels { grid-template-columns: repeat(auto-fit, minmax(118px, 1fr)) }
 .levels b, .levels small { display: block }
 .levels b { font: 700 20px/1.2 var(--hand) }
@@ -268,6 +269,7 @@ input {
 .notice .line { background: none; border-color: #14213f; color: #14213f }
 .notice .main { background: #14213f; color: #fff }
 .duel .play, #to-account.play { justify-self: center }
+.duel .board .mx input { width: min(64px, calc((100vw - 104px) / var(--n))); height: 48px }
 .wait { display: flex; justify-content: center; gap: 10px }
 .wait i { width: 14px; height: 14px; border-radius: 3px; background: var(--fill) }
 

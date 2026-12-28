@@ -224,9 +224,30 @@ test('a battle starts when everyone answered and is ready for the same settings'
   assert.equal(begun(['a', 'b'], { a: {}, b: { ready: 'paper/hard/reduce' } }), false);
   assert.equal(begun(['a', 'b', 'c'], { a: {}, b: {} }, { wait: ['c'] }), false);
   assert.equal(begun(['a', 'b'], { a: {}, b: gone }), false);
-  assert.equal(begun(['a', 'b'], { a: {}, b: {} }, { set: 'paper/easy/multiply' }), false);
+  assert.equal(begun(['a', 'b'], { a: { ready: 'paper/easy/invert' }, b: { ready: 'paper/easy/invert' } }, { set: 'paper/easy/invert' }), false);
+  const product = { ready: 'paper/easy/multiply' };
+  assert.equal(begun(['a', 'b', 'c'], { a: product, b: product, c: product }, { set: product.ready }), true);
   const off = state(battle(['a', 'b', 'c'], { a: gone, b: {}, c: {} }), 'b', 0);
   assert.deepEqual([off.started, off.off], [false, true]);
+});
+
+test('a battle of built matrices starts when both were sent, and only between two', () => {
+  const { state } = globalThis.MatrixBattles, P = globalThis.MatrixPuzzles, set = 'computer/3/build', good = P.write(P.invent(3));
+  const see = (p, set1 = set) => { const s = state(battle(Object.keys(p), Object.fromEntries(Object.entries(p).map(([k, m]) => [k, { ready: set1, ...(m === null ? {} : { m }) }])), { set: set1 }), 'a', 0); return [s.agreed, s.started]; };
+  assert.deepEqual(see({ a: null, b: null }), [true, false]); assert.deepEqual(see({ a: good, b: null }), [true, false]); assert.deepEqual(see({ a: good, b: good }), [true, true]);
+  assert.deepEqual(see({ a: good, b: good, c: good }), [false, false]); assert.deepEqual(see({ a: good, b: good }, 'computer/6/build'), [false, false]); assert.deepEqual(see({ a: good, b: good }, 'computer/easy/build'), [false, false]);
+  for (const bad of ['', '1,2,3', '0,0,0,0;0,0,0,0;0,0,0,4', good.replace(/^-?\d/, '12'), good.replace(/^-?\d/, '<b>'), good + ';1,1,1,1', P.write(P.invent(4))]) assert.deepEqual(see({ a: good, b: bad }), [true, false], bad);
+});
+
+test('a built matrix can be solved with short numbers, and pays by its work', () => {
+  const P = globalThis.MatrixPuzzles, W = globalThis.MatrixRewards, M = globalThis.MatrixMath;
+  for (const n of [3, 4, 5]) for (let i = 0; i < 20; i++) {
+    const A = P.invent(n), truth = M.solve(A, n); assert.equal(P.flaw(A), ''); assert.deepEqual(P.given(P.write(A), n), A);
+    if (truth) { assert.ok(truth.basis.length <= 2); for (const x of [truth.point, ...truth.basis].flat()) assert.ok(M.eq(M.parse(M.fmt(x)), x) && M.fmt(x).length <= 9); }
+  }
+  assert.equal(P.flaw([[1, 2, 3, 4], [2, 4, 6, 8], [0, 0, 0, 0]]), ''); assert.equal(P.flaw([[1, 2, 3, 4], [0, 0, 0, 0], [0, 0, 0, 1], [0, 0, 0, 0]].map(r => [...r, 0])), ''); assert.equal(P.flaw([0, 1, 2, 3].map(() => [1, 2, 3, 4, 5])), 'free');
+  assert.equal(P.flaw([[10, 0, 0, 1], [0, 1, 0, 1], [0, 0, 1, 1]]), 'range');
+  assert.equal(W.buildLevel(P.effort([[1, 0, 0, 1], [0, 1, 0, 1], [0, 0, 1, 1]])), 'easy'); assert.equal(W.buildLevel(P.effort([[2, -3, 5, 7], [4, 1, -6, 2], [3, 8, 1, -5]])), 'medium'); assert.equal(W.buildLevel(25), 'hard');
 });
 
 test('the shortest time wins a battle, and whoever does not finish in time loses', () => {
