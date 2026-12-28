@@ -38,6 +38,7 @@
 .bits .gem { width: clamp(20px, 6vw, 28px); height: auto }
 .sides .for-doom .gem.lit { filter: drop-shadow(0 0 5px #5dff94) drop-shadow(0 0 1px #5dff94) }
 
+.doom .say:empty { display: none }
 .stones { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px }
 .stones li { display: grid; justify-items: center; align-content: start; gap: 6px; padding: 14px 8px 12px; background: var(--cell); border: 1px solid var(--line); border-radius: 12px; text-align: center }
 .stones .got { border: 2px solid var(--ok) }
