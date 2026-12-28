@@ -222,6 +222,7 @@ input {
 .pet #to-avatar { padding: 6px 0 }
 .pet b, .pet span { display: block }
 .pet b { font: 700 19px/1.25 var(--hand) }
+.pet strong { display: inline-block; margin-bottom: 4px; padding: 1px 8px; font-size: 14px; background: #ffd95e; color: #14213f; border-radius: 4px }
 .pet span { margin-top: 4px; font-size: 15px; line-height: 1.35; color: var(--soft) }
 .pet .quiet { padding-inline: 0 }
 .stand { width: min(56%, 200px); justify-self: center; padding-top: 6px }
@@ -460,6 +461,9 @@ dt { font-weight: 700; margin-top: 8px }
   @keyframes flip { from { transform: scaleY(0) } }
   .pet .self, .stand .self { animation: breathe 2.6s ease-in-out infinite; transform-origin: 100px 198px }
   .fire { animation: flicker 1.7s ease-in-out infinite; transform-origin: 100px 198px }
+  .turn { animation: turn 24s linear infinite; transform-origin: 100px 110px }
+  .coin { animation: turn 24s linear infinite reverse; transform-origin: 100px 6px }
+  @keyframes turn { to { transform: rotate(1turn) } }
   .eye { animation: blink 5s infinite; transform-origin: 100px 110px }
   @keyframes breathe { 50% { transform: scaleY(1.03) } }
   @keyframes flicker { 30% { transform: scale(1.03, .96) } 65% { transform: scale(.98, 1.05) } }

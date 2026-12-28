@@ -38,8 +38,9 @@ globalThis.MatrixFriends = (() => {
     await C.save(user, at, next, now ? now.version : undefined);
     return next;
   };
-  // The five players with the most wins.
+  // The five players with the most wins. Of those with the same number, whoever needed fewer battles is first.
   const top = async user => Promise.all((await C.find(user, 'cards', [['wins', 'GREATER_THAN', 0]], 5, 'wins'))
+    .sort((a, b) => b.data.wins - a.data.wins || a.data.fights - b.data.fights)
     .map(async r => ({ key: r.id, name: await C.nameOf(r.data.name, r.id), look: String(r.data.look), wins: r.data.wins, me: r.id === await A.keyOf(user.name) })));
 
   return { list, requests, ask, accept, remove, card, publish, top };

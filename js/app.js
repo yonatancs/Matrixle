@@ -13,8 +13,8 @@
     paper: 'פותרים בדף וכותבים כאן רק את התוצאה.',
   };
   const TASKS = {
-    reduce: 'דרגו את <bdi dir="ltr">(A|b)</bdi> לצורה קנונית וכתבו את מרחב הפתרונות.',
-    homogeneous: 'דרגו את <bdi dir="ltr">Ax = 0</bdi> לצורה קנונית וכתבו את מרחב הפתרונות.',
+    reduce: 'מצאו את מרחב הפתרונות של <bdi dir="ltr">(A|b)</bdi> בעזרת דירוג. לא חייבים להגיע לצורה הקנונית.',
+    homogeneous: 'מצאו את מרחב הפתרונות של <bdi dir="ltr">Ax = 0</bdi> בעזרת דירוג. לא חייבים להגיע לצורה הקנונית.',
     multiply: 'מלאו את תוצאת המכפלה.',
     invert: 'מצאו את <bdi dir="ltr">A⁻¹</bdi> בעזרת דירוג של <bdi dir="ltr">(A|I)</bdi>, או קבעו שאין הופכית.',
   };
@@ -180,7 +180,11 @@
     return running;
   };
   // While someone is here, what other devices saved shows up by itself.
-  const watch = () => { if (who && !document.hidden && trouble !== 'signin' && Date.now() > look && Date.now() - active < 10 * 60e3) sync(); };
+  const watch = () => {
+    if (!who || document.hidden || trouble === 'signin' || Date.now() - active > 10 * 60e3) return;
+    if (Date.now() > look) sync();
+    if (Date.now() > champDue && view !== 'play') seekFirst();
+  };
   const enter = (user, remote) => {
     const guest = snapshot();
     who = user; device.set('account', user); trouble = '';
@@ -198,7 +202,7 @@
     if (match) await quit();
     await sync(); if (synced().dirty) await sync(); // the first may have begun before the last change
     if (!synced().dirty) for (const k of ['stats', 'game', 'sync', 'listed', 'card', 'pals']) store.drop(k);
-    clearTimeout(timer); invites = []; asks = []; notice(); who = null; trouble = ''; device.drop('account');
+    clearTimeout(timer); invites = []; asks = []; champ = {}; notice(); who = null; trouble = ''; device.drop('account');
     bank = W.upgrade(store.get('stats'), today()); dress(); goHome();
   };
 
@@ -347,7 +351,7 @@
   };
   const paperBoard = p => {
     const n = p.matrix.length;
-    return `<div class="flow">${matrix(p.matrix, undefined, width(p))}${arrow('<em>בדף</em>')}
+    return `<div class="flow">${matrix(p.matrix, undefined, width(p))}${arrow(`<em>בדף${isSystem(p) ? '<br>לא חובה לכתוב' : ''}</em>`)}
       ${isSystem(p) ? inputs('f', n, p.unknowns + 1, p.unknowns) : `<div class="rows"><span>A⁻¹ =</span>${inputs('f', n, n)}</div>`}</div>`;
   };
   // What the player typed as the final matrix on paper.
@@ -448,8 +452,8 @@
     const first = fields().find(e => e.className && e.className !== 'ok');
     if (first) first.focus({ preventScroll: true });
   };
-  const filled = () => {
-    const bad = fields().find(e => !M.parse(e.value));
+  const filled = (list = fields()) => {
+    const bad = list.find(e => !M.parse(e.value));
     if (!bad) return true;
     bad.focus();
     say(bad.value ? 'יש תא שאינו מספר.' : 'יש עוד תאים ריקים.');
@@ -477,21 +481,33 @@
     // In training the answer is not given away: there may be no inverse at all.
     wrong(bad ? `יש טעות חישוב בצעד ${bad.step}.` : p.answer || game.practice ? 'בצד שמאל צריכה להיות מטריצת היחידה.' : 'למטריצה הזאת אין הופכית.', {});
   };
+  const whole = F => F.flat().every(Boolean); // every cell was typed
+  // "No solution" and "only zero" leave nothing to write, so the matrix has to show them.
+  const bare = p => game.cur.params === 'none' || (p.type === 'homogeneous' && !game.cur.params);
+  const shows = p => {
+    const n = p.unknowns, A = current(p);
+    return game.cur.params === 'none' ? A.some(r => r[n].n && r.every((x, j) => j === n || !x.n))
+      : new Set(A.map(r => r.findIndex(x => x.n)).filter(j => j >= 0)).size === n;
+  };
+  const SHOW = { none: 'כדי לקבוע שאין פתרון, דרגו עד שמופיעה שורה שכל המקדמים בה 0 והאיבר החופשי שונה מ־0.', 0: 'כדי לקבוע שיש רק פתרון אחד, דרגו עד שבכל עמודה יש איבר מוביל.' };
+  // The solution space is the answer. The matrix is the way there, so it may be left before the
+  // canonical form, or on paper not written at all.
   const checkSystem = p => {
     const { params, mode } = game.cur, paper = mode === 'paper';
     if (params === null) return say('בחרו קודם כמה פרמטרים יש בפתרון.');
-    if (!filled()) return;
+    if (!filled(bare(p) ? undefined : fields().filter(e => e.id.startsWith('v-')))) return;
+    if (bare(p) && !paper && !shows(p)) return say(SHOW[params]);
     const truth = M.solve(p.matrix, p.unknowns), count = params === (truth ? truth.basis.length : 'none');
     const marks = count && truth ? judge(p) : {}, right = count && Object.values(marks).every(Boolean);
-    const F = paper ? paperMatrix(p) : current(p), final = isFinal(p, F), bad = mistake(p);
-    if (right && final) return finish();
-    const text = [final ? '' : paper ? 'המטריצה הסופית לא נכונה.' : bad ? `יש טעות חישוב בצעד ${bad.step}.` : 'המטריצה לא בצורה קנונית.',
+    const F = paper && paperMatrix(p), final = paper && whole(F) && isFinal(p, F), bad = mistake(p);
+    if (right && (!bare(p) || (paper ? final : !bad))) return finish();
+    const text = [paper ? (final || !whole(F) ? '' : 'המטריצה הסופית לא נכונה.') : bad ? `יש טעות חישוב בצעד ${bad.step}.` : '',
       right ? 'מרחב הפתרונות נכון.' : count ? 'הווקטורים המסומנים לא נכונים.' : 'מספר הפרמטרים לא נכון.'].join(' ').trim();
     const { R } = M.rref(p.matrix, p.unknowns);
     wrong(text, Object.fromEntries(fields().map(({ id }) => {
       const [kind, a, b] = id.split('-');
       // Without a solution the constants have more than one right value, so they are not marked.
-      const good = kind === 'v' ? !!marks[a] : final || (truth || +b < p.unknowns ? M.eq(F[a][b], R[a][b]) : undefined);
+      const good = kind === 'v' ? !!marks[a] : !F[a][b] ? undefined : final || (truth || +b < p.unknowns ? M.eq(F[a][b], R[a][b]) : undefined);
       return [id, good === undefined ? '' : good ? 'ok' : 'bad'];
     })));
   };
@@ -519,7 +535,7 @@
     const { cur } = game, truth = M.solve(p.matrix, p.unknowns), count = truth ? truth.basis.length : 'none';
     if (cur.params !== count) return truth ? `מספר הפרמטרים הוא ${count}.` : 'למערכת אין פתרון.';
     const part = truth && Object.entries(judge(p)).find(([, good]) => !good);
-    if (!part) return 'מה שכתבתם נכון.';
+    if (!part) return cur.mode !== 'paper' && bare(p) && !shows(p) ? SHOW[count] : 'מה שכתבתם נכון.';
     (part[0] === 'p' ? truth.point : truth.basis['ts'.indexOf(part[0])]).forEach((x, r) => { cur.cells[`v-${part[0]}-${r}`] = M.fmt(x); });
     return `מילאנו את ${PART[part[0]]}.`;
   };
@@ -528,7 +544,7 @@
     if (!isRows(p)) { const i = fillRow('cell', p.answer, true); return i < 0 ? 'כל התאים נכונים.' : `מילאנו תא בשורה ${i + 1}.`; }
     if (cur.mode === 'paper') {
       if (p.type === 'invert' && !p.answer) return 'הדטרמיננטה היא 0.';
-      const F = paperMatrix(p), done = isSystem(p) && F.flat().every(Boolean) && isFinal(p, F);
+      const F = paperMatrix(p), done = isSystem(p) && (F.flat().some(Boolean) || cur.params === null || bare(p) ? whole(F) && isFinal(p, F) : true);
       const i = done ? -1 : fillRow('f', p.answer || M.rref(p.matrix, p.unknowns).R);
       return i >= 0 ? filledRow(i) : isSystem(p) ? spaceHint(p) : 'מה שכתבתם נכון.';
     }
@@ -564,8 +580,8 @@
     if (p.type === 'invert') return p.answer ? matrix(M.rref(M.augment(p.matrix), width(p)).R, done, width(p)) : matrix(M.augment(p.matrix), undefined, width(p));
     const truth = M.solve(p.matrix, p.unknowns);
     // The player's own way of writing the solutions, if it was right.
-    const own = !isRight(s) || !truth ? truth && { p: truth.point, t: truth.basis[0], s: truth.basis[1] } : typed(p);
-    return `${matrix(!isRight(s) ? M.rref(p.matrix).R : s.mode === 'paper' ? paperMatrix(p) : current(p), done, width(p))}
+    const mine = isRight(s) && (s.mode === 'paper' ? paperMatrix(p) : current(p)), own = !isRight(s) || !truth ? truth && { p: truth.point, t: truth.basis[0], s: truth.basis[1] } : typed(p);
+    return `${matrix(mine && whole(mine) && isFinal(p, mine) ? mine : M.rref(p.matrix, p.unknowns).R, done, width(p))}
       <div class="new">${spaceForm(p, truth ? truth.basis.length : 'none', (part, r) => cell(own[part][r], 'done'))}</div>`;
   };
   const why = p => {
@@ -609,7 +625,7 @@
     const reducing = rows && !paper && cur.stage === 'rows', space = system && (paper || !reducing);
     const filling = reducing && manual && cur.draft.length > 0 && !ui.adding; // typing the next matrix
     const button = (id, text, cls = 'line') => `<button type="button" class="${cls}" id="${id}">${text}</button>`;
-    const acts = filling ? button('next-step', 'לצעד הבא', 'main')
+    const acts = filling ? button('next-step', 'לצעד הבא', 'main') + (system ? button('to-space', 'למרחב הפתרונות') : '')
       : ui.adding ? ''
       : reducing && system ? button('to-space', 'למרחב הפתרונות', 'main')
       : button('check', 'סיימתי', 'main') + (rows && !system ? button('none', 'אין הופכית') : space && !paper ? button('to-rows', 'חזרה לדירוג') : '');
@@ -636,9 +652,9 @@
     r.freezes ? (r.freezes === 1 ? 'הקפאת רצף' : `${r.freezes} הקפאות רצף`) : '',
     r.item ? `${W.item(r.item).kind === 'skin' ? 'עיצוב' : 'סימני'} ${W.item(r.item).name}` : ''].filter(Boolean).join(' + ');
   // The avatar shows the streak. It sleeps when there is none, and waits until today's round is done.
-  const outfit = (streak = W.alive(bank, today())) => ({ ...bank, streak });
+  const outfit = (streak = W.alive(bank, today())) => ({ ...bank, streak, first: champ.me });
   const mood = () => (!W.alive(bank, today()) ? 'asleep' : bank.last >= today() ? 'happy' : 'waiting');
-  const avatar = (look = outfit(), how = mood()) => V.draw(look, { mood: how, label: `אווטאר: ${how === 'asleep' ? 'ישן' : V.stage(look.streak).name}, רצף של ${look.streak}` });
+  const avatar = (look = outfit(), how = mood()) => V.draw(look, { mood: how, label: `אווטאר${look.first ? ' של המקום הראשון' : ''}: ${how === 'asleep' ? 'ישן' : V.stage(look.streak).name}, רצף של ${look.streak}` });
   const grown = days => V.STAGES.some(x => x.days === days);
   const daysText = n => (n === 1 ? 'עוד יום אחד' : `עוד ${n} ימים`);
   const nextPrize = () => {
@@ -649,7 +665,7 @@
     const streak = W.alive(bank, today()), how = mood();
     const text = how === 'asleep' ? `<b>${bank.played ? 'הרצף נגמר, והאווטאר נרדם' : 'האווטאר שלכם עוד ישן'}</b><span>הוא מתעורר כשמסיימים את הסיבוב היומי עם תשובה נכונה אחת לפחות.</span>`
       : `<b>${V.stage(streak).name}, ${streak === 1 ? 'יום אחד' : `${streak} ימים`} ברצף</b><span>${how === 'happy' ? 'הסיבוב של היום מאחוריכם. נתראה מחר.' : 'מחכה לסיבוב של היום, כדי שהרצף לא ייגמר.'}</span>`;
-    return `<div class="pet"><button type="button" id="to-avatar" aria-label="להלבשת האווטאר">${avatar()}</button><div>${text}<button type="button" class="quiet" data-shelf="avatar">להלביש ולצבוע</button></div></div>`;
+    return `<div class="pet"><button type="button" id="to-avatar" aria-label="להלבשת האווטאר">${avatar()}</button><div>${champ.me ? '<strong>מקום ראשון בטופ 5</strong>' : ''}${text}<button type="button" class="quiet" data-shelf="avatar">להלביש ולצבוע</button></div></div>`;
   };
   const statsBox = () => (!bank.played ? '' : `<div class="stats">${[[bank.best === null ? '–' : time(bank.best), 'שיא'], [W.alive(bank, today()), 'רצף ימים'], [bank.longest, 'רצף שיא'], [bank.played, 'סיבובים']].map(([v, t]) =>
     `<div><b>${v}</b><span>${t}</span></div>`).join('')}</div>`);
@@ -816,7 +832,7 @@
   // At sign-in and when the page opens: find a battle in progress, and let others find this name.
   const meet = () => {
     match = who ? store.get('match') : null; if (match && match.v !== 2) setMatch(null);
-    invites = []; asks = []; closed = false; shown = ''; best = null; between = {}; party = []; due = askDue = tendDue = 0;
+    invites = []; asks = []; closed = false; shown = ''; best = null; champ = {}; champDue = 0; between = {}; party = []; due = askDue = tendDue = 0;
     pals = (who && store.get('pals')) || { list: [], cards: {} };
     if (who && store.get('listed') !== who.name) { const user = who; C.announce(user).then(() => { if (who === user) store.set('listed', user.name); }, () => { /* tried again next time */ }); }
   };
@@ -986,7 +1002,7 @@
   // The level and the way of solving, for a battle.
   const fightBox = now => `<div class="choices levels" role="group" aria-label="רמה">${W.LEVELS.map(x => `<button type="button" data-fight="level:${x.id}" aria-pressed="${now.level === x.id}"><b>${x.name}</b><small>עד ${num(W.drillPoints(0, x.id))} נק׳</small></button>`).join('')}</div>
     <div class="modes" role="group" aria-label="איך פותרים">${Object.entries(MODES).map(([k, t]) => `<button type="button" data-fight="mode:${k}" aria-pressed="${now.mode === k}">${t}</button>`).join('')}</div><p class="note">${HOW[now.mode]}</p>`;
-  const lookOf = x => V.unpack(x.look || (pals.cards[x.key] || {}).look);
+  const lookOf = x => ({ ...V.unpack(x.look || (pals.cards[x.key] || {}).look), first: x.key === champ.key });
   // Everybody's avatars. mood(x) and under(x) are for one player.
   const crowd = (list, mood, under = () => '') => `<div class="crowd n${list.length}">${list.map((x, i) => `${i === 1 && list.length === 2 ? '<i>VS</i>' : ''}<div>${avatar(x.me ? outfit() : lookOf(x), mood(x))}${x.me ? '<b>אתם</b>' : nick(x.name)}${under(x)}</div>`).join('')}</div>`;
 
@@ -1045,6 +1061,7 @@
   // pals: {list, cards by key}, kept on the device to be shown at once. pal: the key of the friend
   // on the screen. between: battles with a friend by key, best: the table of winners. null: not here yet.
   let pals = { list: [], cards: {} }, pal = null, between = {}, best = null, typedPal = '', shown = '', lost = '';
+  let champ = {}, champDue = 0; // the first in the table of winners, who alone wears the halo
   // Fetches something for a page and draws the page again when it comes.
   const bring = async (pages, work) => {
     const user = who;
@@ -1072,6 +1089,7 @@
       const { wins, fights: all } = await F.publish(user, card);
       if (who !== user) return;
       if (wins === card.wins) store.set('card', text);
+      champDue = 0;
       // Wins that this copy of the account never heard of.
       if (wins > bank.wins || all > bank.fights) setBank({ ...bank, wins: Math.max(wins, bank.wins), fights: Math.max(all, bank.fights) });
     } catch (e) { if (e.code !== 'denied') shown = ''; }
@@ -1085,7 +1103,7 @@
     const list = pals.list.filter(x => x.yes).sort((a, b) => ((pals.cards[b.key] || {}).points || 0) - ((pals.cards[a.key] || {}).points || 0)), wants = pals.list.filter(x => !x.yes && !x.asked), sent = pals.list.filter(x => !x.yes && x.asked);
     app.innerHTML = `${heading('חברים', list.length ? '' : 'מוסיפים חברים לפי שם המשתמש שלהם, ואז רואים כמה נקודות יש להם ומזמינים אותם לקרב.', I.friends)}
       ${wants.map(x => `<section class="panel ask"><p>בקשת חברות מ־${nick(x.name)}</p><button type="button" class="main" data-yes="${x.key}">לאשר</button><button type="button" class="line" data-no="${x.key}">לא</button></section>`).join('')}
-      ${list.length ? `<div class="people">${list.map(x => { const c = pals.cards[x.key]; return `<button type="button" data-pal="${x.key}">${avatar(V.unpack((c || {}).look), holds(c) ? 'happy' : 'asleep')}<span>${nick(x.name)}<small>${pointsText(c)}</small></span></button>`; }).join('')}</div>` : ''}
+      ${list.length ? `<div class="people">${list.map(x => { const c = pals.cards[x.key]; return `<button type="button" data-pal="${x.key}">${avatar(lookOf(x), holds(c) ? 'happy' : 'asleep')}<span>${nick(x.name)}<small>${pointsText(c)}</small></span></button>`; }).join('')}</div>` : ''}
       <form class="panel entry" id="befriending"><label for="friend">הוספת חבר</label><input id="friend" dir="auto" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="${A.NAME_MAX}" placeholder="שם משתמש">
       ${line}<button class="main" id="befriend">שליחת בקשה</button></form>
       ${sent.length ? `<section><h3>מחכים לאישור</h3><ul class="goods">${sent.map(x => `<li><span>${nick(x.name)}</span><button type="button" class="quiet" data-no="${x.key}">ביטול</button></li>`).join('')}</ul></section>` : ''}
@@ -1099,7 +1117,7 @@
     const pair = s => [own(s), s.players.find(y => y.key === pal)], who1 = s => { const [a, b] = pair(s); return B.better(a.result, b.result); };
     const ahead = games ? games.filter(s => who1(s) > 0).length : 0, behind = games ? games.filter(s => who1(s) < 0).length : 0;
     const date = ms => new Intl.DateTimeFormat('he-IL', { day: 'numeric', month: 'numeric', year: '2-digit', hour: '2-digit', minute: '2-digit' }).format(ms);
-    app.innerHTML = `<div class="stand">${avatar(V.unpack((c || {}).look), holds(c) ? 'happy' : 'asleep')}</div>${heading(nick(x.name))}
+    app.innerHTML = `<div class="stand">${avatar(lookOf(x), holds(c) ? 'happy' : 'asleep')}</div>${heading(nick(x.name))}
       ${c ? `<div class="stats">${[[num(c.points), 'נקודות'], [holds(c), 'רצף ימים'], [c.wins, 'ניצחונות'], [c.fights, 'קרבות']].map(([v, t]) => `<div><b>${v}</b><span>${t}</span></div>`).join('')}</div>` : `<p class="note once">${pointsText(c)}</p>`}
       <button type="button" class="main play" id="fight-pal">הזמנה לקרב</button>${line}
       <section><h3>הקרבות ביניכם</h3>${!games ? (lost ? `<p class="note">${lost}</p>` : dots) : !games.length ? '<p class="note">עוד לא שיחקתם זה מול זה.</p>' : `
@@ -1114,12 +1132,19 @@
   };
   const topView = () => {
     if (!who) return needAccount('טופ 5', 'חמשת השחקנים עם הכי הרבה ניצחונות בקרבות.', I.top);
-    app.innerHTML = `${heading('טופ 5', 'הכי הרבה ניצחונות בקרבות.', I.top)}
-      ${!best ? (lost ? `<p class="note once">${lost}</p>` : dots) : !best.length ? '<p class="note once">עוד אין ניצחונות. הראשון יכול להיות שלכם.</p>' : `<ol class="people top">${best.map((x, i) => `<li class="${x.me ? 'me' : ''}"><i>${i + 1}</i>${V.draw(V.unpack(x.look), { plain: true, mood: 'happy' })}<span>${nick(x.name)}<small>${winsText(x.wins)}</small></span></li>`).join('')}</ol>`}
+    app.innerHTML = `${heading('טופ 5', 'הכי הרבה ניצחונות בקרבות. למקום הראשון יש הילת אלוף, וכשעוקפים אותו היא עוברת הלאה.', I.top)}
+      ${!best ? (lost ? `<p class="note once">${lost}</p>` : dots) : !best.length ? '<p class="note once">עוד אין ניצחונות. הראשון יכול להיות שלכם.</p>' : `<ol class="people top">${best.map((x, i) => `<li class="${x.me ? 'me' : ''}"><i>${i + 1}</i>${V.draw({ ...V.unpack(x.look), first: !i }, { plain: true, mood: 'happy' })}<span>${nick(x.name)}<small>${winsText(x.wins)}</small></span></li>`).join('')}</ol>`}
       <p class="note once">${bank.wins ? `לכם יש ${winsText(bank.wins)}.` : 'לכם עוד אין ניצחונות.'}</p>
       <div class="ends"><button type="button" class="main" id="to-duel">לקרב</button><button type="button" class="line" data-rack="battle">פרסים על ניצחונות</button></div>`;
   };
-  const openTop = () => { view = 'top'; lost = ''; render(); scrollTo(0, 0); bring(['top'], async (user, still) => { const list = await F.top(user); if (still()) best = list; }); };
+  const openTop = () => { view = 'top'; lost = ''; render(); scrollTo(0, 0); bring(['top'], async (user, still) => { const list = await F.top(user); if (still()) crown(list); }); };
+  // Who is first may change at any time, so it is asked again every few minutes and after battles.
+  const crown = list => { best = list; champ = list[0] || {}; };
+  const seekFirst = () => {
+    champDue = Date.now() + 5 * 60e3;
+    const user = who, was = champ.key;
+    F.top(user).then(list => { if (who !== user) return; crown(list); if (champ.key !== was && ['home', 'shop', 'friends', 'friend', 'duel'].includes(view) && !count) redraw(); }, () => { /* without the halo until the next time */ });
+  };
   const openFriends = () => { view = 'friends'; lost = ''; render(); scrollTo(0, 0); loadPals(); };
   const befriend = () => {
     const name = $('friend').value;

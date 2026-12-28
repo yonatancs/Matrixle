@@ -130,7 +130,7 @@ test('changes made on two devices are joined', () => {
   const base = { ...W.EMPTY, last: 5, played: 5, streak: 2, longest: 2, points: 10000, owned: ['cap'] };
   const phone = play(base, 6).stats, computer = W.buy(W.buy({ ...base, mode: 'paper' }, 'sunset'), 'hints');
   for (const s of [W.merge(base, phone, computer), W.merge(base, computer, phone)]) {
-    assert.equal(s.points, phone.points - 7500);
+    assert.equal(s.points, phone.points - W.item('sunset').price - W.item('hints').price);
     assert.deepEqual([s.last, s.played, s.streak, s.longest, s.hints, s.skin, s.mode], [6, 6, 3, 3, phone.hints + 1, 'sunset', 'paper']);
     assert.deepEqual([...s.owned].sort(), ['cap', 'sunset']);
   }
@@ -156,14 +156,14 @@ test('admin accounts are brought up to a million points, once', () => {
 });
 
 test('the shop charges once and refuses what cannot be paid', () => {
-  let s = { ...W.EMPTY, points: 8000 };
+  let s = { ...W.EMPTY, points: W.item('sunset').price + 2000 };
   s = W.buy(s, 'sunset');
   assert.deepEqual([s.points, s.owned, s.skin], [2000, ['sunset'], 'sunset']);
   assert.equal(W.buy(s, 'sunset'), s);
   assert.equal(W.buy(s, 'chalk'), s);
   assert.equal(W.buy(s, 'gold'), s, 'streak prizes are not for sale');
   s = W.buy(s, 'hints');
-  assert.deepEqual([s.points, s.hints], [500, 1]);
+  assert.deepEqual([s.points, s.hints], [2000 - W.item('hints').price, 1]);
   assert.equal(W.canBuy({ ...W.EMPTY, points: 1e6, freezes: 3 }, W.item('freezes')), false);
 });
 
@@ -279,8 +279,12 @@ test('the avatar grows on the days that give prizes, and every part in the shop 
     assert.equal(new Set(pictures).size, goods.length);
     for (const svg of pictures) assert.doesNotMatch(svg, /undefined|NaN|\[object/);
   }
-  const s = W.buy({ ...W.EMPTY, points: 3000 }, 'cap');
+  const s = W.buy({ ...W.EMPTY, points: W.item('cap').price + 500 }, 'cap');
   assert.deepEqual([s.points, s.owned, s.hat], [500, ['cap'], 'cap']);
+  // The halo of the first place is not a part that a player can put on a card.
+  assert.notEqual(V.draw({ ...s, first: true }), V.draw(s));
+  assert.equal(V.draw(V.unpack(V.pack({ ...s, first: true }))), V.draw(s));
+  assert.doesNotMatch(V.draw({ ...s, first: true }), /undefined|NaN/);
 });
 
 test('an avatar that comes from another player is only looked up, never copied into the page', () => {

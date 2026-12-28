@@ -90,8 +90,14 @@ globalThis.MatrixAvatar = (() => {
   const FIRE = 'M100 6C110 34 134 36 141 58C149 51 152 43 150 34C177 62 188 96 184 132C181 172 150 197 100 197C50 197 19 172 16 132C14 102 25 84 40 68C41 81 47 88 56 90C53 56 86 42 100 6Z';
   const SPARKS = [[22, 60], [180, 48], [62, 26], [10, 104], [192, 100], [136, 14], [36, 34]];
 
+  // Only for the first in the table of winners: a turning light, coins that go around, and golden brackets.
+  const CHAMPION = `<radialGradient id="av-light" gradientUnits="userSpaceOnUse" cx="100" cy="110" r="124"><stop offset=".35" stop-color="#ffcf3a"/><stop offset=".75" stop-color="#ffd95e" stop-opacity=".85"/><stop offset="1" stop-color="#ffe27a" stop-opacity="0"/></radialGradient>
+    <g class="turn"><g ${NONE}>${p('M100 110L83 -13H117Z', 'url(#av-light)').repeat(12).replace(/<path/g, (() => { let i = 0; return () => `<path transform="rotate(${30 * i++} 100 110)"`; })())}</g>
+    ${[0, 72, 144, 216, 288].map(a => `<g transform="rotate(${a} 100 110)"><g class="coin"><g transform="rotate(${-a} 100 6)">${o(100, 6, 13, 'url(#av-gold)', THIN)}<text x="100" y="12.5" text-anchor="middle" fill="${INK}" stroke="none">1</text></g></g></g>`).join('')}</g>
+    ${['M10 14H-8V198H10', 'M190 14H208V198H190'].map(d => line(d, INK, 15) + line(d, 'url(#av-gold)', 8)).join('')}${star(-8, 14, 13, '#ffffff', THIN)}${star(208, 14, 13, '#ffffff', THIN)}`;
+
   const at = (table, id) => (Object.hasOwn(table, id) ? table[id] : null); // ids can come from another player
-  // look: {streak, color, hat, face, clothes, hold}. mood: 'asleep', 'waiting' or 'happy'.
+  // look: {streak, color, hat, face, clothes, hold}, and first for the first in the table of winners. mood: 'asleep', 'waiting' or 'happy'.
   // plain: full size, without the fire and the number, for showing goods in the shop.
   const draw = (look, { mood = 'waiting', plain = false, label = '' } = {}) => {
     const streak = Math.max(0, Math.floor(+look.streak) || 0), s = plain ? { size: 1 } : stage(streak), [body, limb, ink = INK] = at(COLORS, look.color) || COLORS.blue;
@@ -103,7 +109,7 @@ globalThis.MatrixAvatar = (() => {
     const mouth = asleep ? `<ellipse cx="100" cy="126" rx="3.5" ry="4" fill="${ink}" stroke="none"/>` : mood === 'happy' ? p('M89 122Q100 126 111 122Q110 137 100 137Q90 137 89 122Z', '#8c2740', `stroke="${ink}" stroke-width="3"`) : line('M93 125Q100 131 107 125', ink, 3.5);
     const fire = !s.fire || asleep ? '' : `<g transform="translate(100 194) scale(${s.fire}) translate(-100 -194)"><g class="fire">${s.colors.map((c, i) => `<path d="${FIRE}" fill="${c}" stroke="none" transform="translate(100 197) scale(${1 - 0.13 * i}) translate(-100 -197)"/>`).join('')}</g></g>${SPARKS.slice(0, s.stars || 0).map(([x, y]) => star(x, y, 9, '#ffe27a', THIN)).join('')}`;
     return `<svg class="avatar ${mood}" viewBox="0 ${198 - 198 * s.size} 200 ${6 + 198 * s.size}" ${label ? `role="img" aria-label="${label}"` : 'aria-hidden="true"'}>${DEFS}
-      <g transform="translate(100 198) scale(${s.size}) translate(-100 -198)" stroke="${INK}" stroke-width="3.5" stroke-linejoin="round" stroke-linecap="round">${fire}<g class="self">${clothes.back || ''}
+      <g transform="translate(100 198) scale(${s.size}) translate(-100 -198)" stroke="${INK}" stroke-width="3.5" stroke-linejoin="round" stroke-linecap="round">${look.first ? CHAMPION : ''}${fire}<g class="self">${clothes.back || ''}
         ${p('M62 184H92V192Q92 199 84 199H66Q58 199 58 192Q58 186 62 184ZM138 184H108V192Q108 199 116 199H134Q142 199 142 192Q142 186 138 184Z', limb)}
         ${arm('M54 146Q38 149 33 164', 33, 165)}
         ${p(BODY, body, NONE)}${clothes.front || ''}${line(BODY)}
