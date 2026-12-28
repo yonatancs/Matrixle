@@ -57,9 +57,10 @@ globalThis.MatrixAccount = (() => {
     return { Authorization: `Bearer ${token.id}` };
   };
   // A Firestore request about anything but the player's own saved record. With a body it is a POST.
+  // user is null for the few records that are open to everyone.
   const request = async (user, path, body) => call(`${API}${DOCS}${path}`, body
     ? { method: 'POST', headers: { ...await bearer(user), 'Content-Type': 'application/json' }, body: JSON.stringify(body) }
-    : { headers: await bearer(user) });
+    : user ? { headers: await bearer(user) } : {});
 
   const record = r => ({ name: r.fields.name.stringValue, data: JSON.parse(r.fields.data.stringValue), version: r.updateTime });
   // The saved record, or null for an account that has none yet.

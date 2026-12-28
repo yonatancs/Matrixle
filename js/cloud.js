@@ -31,15 +31,16 @@ globalThis.MatrixCloud = (() => {
     hear(rows.length && rows[0].readTime);
     return rows.filter(r => r.document).map(r => ({ ...read(r.document), age: Date.parse(r.readTime) - Date.parse(r.document.updateTime) }));
   };
-  // Writes a whole record over the version last seen, or a new one when there is no version.
-  // Throws 'conflict' if someone else wrote meanwhile. Returns the new version.
-  const save = async (user, path, data, version) => {
-    const r = await A.request(user, ':commit', { writes: [{
+  // Writes whole records, all of them or none: {path, data, version} over the version last seen, or
+  // a new one when there is no version. Throws 'conflict' if someone else wrote meanwhile. Returns the new versions.
+  const commit = async (user, list) => {
+    const r = await A.request(user, ':commit', { writes: list.map(({ path, data, version }) => ({
       update: { name: `${A.DOCS}${path}`, fields: each(data, wrap) }, currentDocument: version ? { updateTime: version } : { exists: false },
-    }] });
+    })) });
     hear(r.commitTime);
-    return r.writeResults[0].updateTime || r.commitTime;
+    return r.writeResults.map(x => x.updateTime || r.commitTime);
   };
+  const save = async (user, path, data, version) => (await commit(user, [{ path, data, version }]))[0];
   const drop = (user, path) => A.request(user, ':commit', { writes: [{ delete: `${A.DOCS}${path}` }] });
 
   // Changes a record. edit gets its data, and the whole record, and returns the new data, or null to leave it as it is.
@@ -75,5 +76,5 @@ globalThis.MatrixCloud = (() => {
     return { key, name: (await genuine(found.data.name, key)) ? found.data.name : A.clean(name) };
   };
 
-  return { now, get, find, save, drop, change, nameOf, announce, lookup };
+  return { now, get, find, commit, save, drop, change, nameOf, announce, lookup };
 })();

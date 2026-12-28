@@ -17,7 +17,7 @@ globalThis.MatrixAvatar = (() => {
   const stage = streak => STAGES.reduce((last, x) => (streak >= x.days ? x : last));
 
   // Each part by the id of its shop item. The body is a cell from (50,78) to (150,186).
-  // colors: [body, arms and feet, face].
+  // colors: [body, arms and feet, face], and for some a fourth: {skin: over the body, back: behind it, grow}.
   const COLORS = {
     blue: ['#7fa8ff', '#4f7de8'], green: ['#84dc9f', '#43b16b'], pink: ['#ffa6cb', '#ec6fa4'], orange: ['#ffb56e', '#ee8838'],
     purple: ['#c09cf8', '#9469dd'], red: ['#ff8b7d', '#de5347'], white: ['#fbfaf4', '#d9d5c6'], night: ['#444f78', '#2d3558', '#ffffff'],
@@ -68,7 +68,7 @@ globalThis.MatrixAvatar = (() => {
     armor: { sleeve: '#c3cddc', front: p(SHIRT, '#c3cddc') + line('M100 156V186M52 168Q100 180 148 168', '#8792a8', 3) + p(COLLAR, '#8792a8') + [62, 81, 119, 138].map(x => o(x, x > 80 && x < 120 ? 152 : 148, 2.5, '#eef2f8', NONE)).join('') },
     space: { sleeve: '#eef2f8', front: p(SHIRT, '#eef2f8') + p(COLLAR, '#b8c4d8') + o(64, 168, 4.5, '#e5484d', THIN) + line('M134 163H143M134 171H142', '#3fa2ff', 4) },
   };
-  // In the raised hand, which is at (170,126).
+  // In the raised hand, which is at (170,126). A list for more: [in the hand, behind the body, whether it covers the hand].
   const sword = (blade, middle, guard, grip, behind = '') => `<g transform="rotate(12 170 126)">${behind}${p('M161 104V46L170 28L179 46V104Z', blade)}${line('M170 44V98', middle, 3)}${p('M152 101H188Q192 106 188 111H152Q148 106 152 101Z', guard)}${p('M165 111H175V136H165Z', grip, THIN)}${o(170, 140, 6, guard, THIN)}</g>`;
   const HOLDS = {
     pencil: `<g transform="rotate(14 170 126)">${p('M163 76H177V134H163Z', '#ffd23c') + p('M163 76L170 58L177 76Z', '#ffe9c4') + p('M168 63L170 58L172 63Z', INK, NONE) + p('M163 134H177V142H163Z', '#ff8fb4')}</g>`,
@@ -84,7 +84,11 @@ globalThis.MatrixAvatar = (() => {
     shield: p('M145 84Q163 84 171 74Q179 84 197 84V112Q196 136 171 147Q146 136 145 112Z', '#e6edf6') + p('M152 91Q164 90 171 83Q178 90 190 91V112Q189 130 171 139Q153 130 152 112Z', '#3f74c4', THIN) + star(171, 106, 14, '#ffcf3a', THIN),
   };
 
-  const DEFS = `<defs><linearGradient id="av-gold" x2="0" y2="1"><stop stop-color="#fff0a6"/><stop offset=".55" stop-color="#ffcf3a"/><stop offset="1" stop-color="#eda71c"/></linearGradient>
+  // The event's items are in a file of their own.
+  const HERO = globalThis.MatrixHeroes({ p, o, line, star, INK, NONE, THIN, SHIRT, COLLAR });
+  Object.assign(COLORS, HERO.color); Object.assign(HATS, HERO.hat); Object.assign(FACES, HERO.face); Object.assign(CLOTHES, HERO.clothes); Object.assign(HOLDS, HERO.hold);
+
+  const DEFS = `<defs>${HERO.defs}<linearGradient id="av-gold" x2="0" y2="1"><stop stop-color="#fff0a6"/><stop offset=".55" stop-color="#ffcf3a"/><stop offset="1" stop-color="#eda71c"/></linearGradient>
     <linearGradient id="av-rainbow" x2="1" y2="1">${['#ff7a7a', '#ffb25e', '#ffe36b', '#8fe08a', '#74c7ff', '#b594ff'].map((c, i) => `<stop offset="${i / 5}" stop-color="${c}"/>`).join('')}</linearGradient>
     <linearGradient id="av-fire">${['#ff2f56', '#ff8a1f', '#ffd21f', '#2fbf62', '#2486ff', '#9b3fe6'].map((c, i) => `<stop offset="${0.08 + i * 0.17}" stop-color="${c}"/>`).join('')}</linearGradient></defs>`;
   const FIRE = 'M100 6C110 34 134 36 141 58C149 51 152 43 150 34C177 62 188 96 184 132C181 172 150 197 100 197C50 197 19 172 16 132C14 102 25 84 40 68C41 81 47 88 56 90C53 56 86 42 100 6Z';
@@ -100,23 +104,23 @@ globalThis.MatrixAvatar = (() => {
   // look: {streak, color, hat, face, clothes, hold}, and first for the first in the table of winners. mood: 'asleep', 'waiting' or 'happy'.
   // plain: full size, without the fire and the number, for showing goods in the shop.
   const draw = (look, { mood = 'waiting', plain = false, label = '' } = {}) => {
-    const streak = Math.max(0, Math.floor(+look.streak) || 0), s = plain ? { size: 1 } : stage(streak), [body, limb, ink = INK] = at(COLORS, look.color) || COLORS.blue;
+    const streak = Math.max(0, Math.floor(+look.streak) || 0), s = plain ? { size: 1 } : stage(streak), [body, limb, ink = INK, more = {}] = at(COLORS, look.color) || COLORS.blue, [held, worn = '', glove] = [at(HOLDS, look.hold) || ''].flat();
     const clothes = at(CLOTHES, look.clothes) || {}, asleep = mood === 'asleep', sleeve = clothes.sleeve || limb, text = String(Math.min(streak, 9999)), w = 16 + 9.5 * text.length;
     const BODY = 'M78 78H122Q150 78 150 106V158Q150 186 122 186H78Q50 186 50 158V106Q50 78 78 78Z';
-    const arm = (d, x, y, held = '') => line(d, INK, 19) + line(d, sleeve, 12) + held + o(x, y, 8.5, limb);
+    const arm = (d, x, y, held = '', bare = true) => line(d, INK, 19) + line(d, sleeve, 12) + held + (bare ? o(x, y, 8.5, limb) : '');
     const eyes = asleep ? line('M71 111Q79 118 87 111M113 111Q121 118 129 111', ink, 4)
       : [79, 121].map(x => `<g class="eye"><ellipse cx="${x}" cy="110" rx="7.5" ry="9.5" fill="${ink}" stroke="none"/>${o(x + 2.5, 106, 3, ink === INK ? '#ffffff' : INK, NONE)}</g>`).join('');
     const mouth = asleep ? `<ellipse cx="100" cy="126" rx="3.5" ry="4" fill="${ink}" stroke="none"/>` : mood === 'happy' ? p('M89 122Q100 126 111 122Q110 137 100 137Q90 137 89 122Z', '#8c2740', `stroke="${ink}" stroke-width="3"`) : line('M93 125Q100 131 107 125', ink, 3.5);
     const fire = !s.fire || asleep ? '' : `<g transform="translate(100 194) scale(${s.fire}) translate(-100 -194)"><g class="fire">${s.colors.map((c, i) => `<path d="${FIRE}" fill="${c}" stroke="none" transform="translate(100 197) scale(${1 - 0.13 * i}) translate(-100 -197)"/>`).join('')}</g></g>${SPARKS.slice(0, s.stars || 0).map(([x, y]) => star(x, y, 9, '#ffe27a', THIN)).join('')}`;
     return `<svg class="avatar ${mood}" viewBox="0 ${198 - 198 * s.size} 200 ${6 + 198 * s.size}" ${label ? `role="img" aria-label="${label}"` : 'aria-hidden="true"'}>${DEFS}
-      <g transform="translate(100 198) scale(${s.size}) translate(-100 -198)" stroke="${INK}" stroke-width="3.5" stroke-linejoin="round" stroke-linecap="round">${look.first ? CHAMPION : ''}${fire}<g class="self">${clothes.back || ''}
+      <g transform="translate(100 198) scale(${s.size}) translate(-100 -198)" stroke="${INK}" stroke-width="3.5" stroke-linejoin="round" stroke-linecap="round">${look.first ? CHAMPION : ''}${fire}<g class="self"><g${more.grow ? ` transform="translate(100 198) scale(${more.grow}) translate(-100 -198)"` : ''}>${more.back || ''}${worn}${clothes.back || ''}
         ${p('M62 184H92V192Q92 199 84 199H66Q58 199 58 192Q58 186 62 184ZM138 184H108V192Q108 199 116 199H134Q142 199 142 192Q142 186 138 184Z', limb)}
         ${arm('M54 146Q38 149 33 164', 33, 165)}
-        ${p(BODY, body, NONE)}${clothes.front || ''}${line(BODY)}
+        ${p(BODY, body, NONE)}${more.skin || ''}${clothes.front || ''}${line(BODY)}
         ${mood === 'happy' ? o(64, 124, 6, '#ff6f91', 'stroke="none" fill-opacity=".55"') + o(136, 124, 6, '#ff6f91', 'stroke="none" fill-opacity=".55"') : ''}${eyes}${mouth}${at(FACES, look.face) || ''}
         ${plain || !streak ? '' : `<rect x="${100 - w / 2}" y="156" width="${w}" height="23" rx="4" fill="#ffffff" stroke-width="2.5"/><text x="100" y="173.5" text-anchor="middle" fill="${INK}" stroke="none">${text}</text>`}
-        ${at(HATS, look.hat) || ''}${arm('M146 146Q162 144 168 130', 170, 126, at(HOLDS, look.hold) || '')}
-        ${asleep ? '<text class="zzz" x="158" y="84" fill="#14213f" stroke="none">z<tspan dy="-16" font-size="30">z</tspan></text>' : ''}</g></g></svg>`;
+        ${at(HATS, look.hat) || ''}${arm('M146 146Q162 144 168 130', 170, 126, held, !glove)}
+        ${asleep ? '<text class="zzz" x="158" y="84" fill="#14213f" stroke="none">z<tspan dy="-16" font-size="30">z</tspan></text>' : ''}</g></g></g></svg>`;
   };
 
   // The look as one short text, to show it to the other player in 1V1.

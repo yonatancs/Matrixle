@@ -17,9 +17,11 @@
 
 **תרגילי אימון:** מחוץ לאתגר היומי, לפי תרגיל ורמה: קל, בינוני, קשה או Extreme (6 משוואות ב־6 נעלמים, הופכית 4×4). כאן אפשר להחליף דרך פתרון באמצע. מוסיף פחות נקודות, ובלי קשר לרצף.
 
-**קרבות 1V1:** מזמינים חברים, או כל שחקן לפי שם המשתמש, עד 6 שחקנים בקרב. מי שהזמין בוחר רמה ודרך פתרון, והקרב מתחיל כשכולם לוחצים ״מוכנים״. כולם מקבלים אותה מטריצה והזמן הקצר מנצח. הנקודות כמו בתרגילי אימון, ואין רמזים. אחרי הפתרון הראשון נשארות לאחרים 5, 10, 20 או 60 דקות, לפי הרמה. צריך חשבון, וההזמנה מופיעה רק כשהאתר פתוח בצד השני. על ניצחונות מקבלים חרבות, כתרים ושריון לאווטאר.
+**קרבות 1V1:** מזמינים חברים, או כל שחקן לפי שם המשתמש, עד 6 שחקנים בקרב. מי שהזמין בוחר תרגיל (פתרון מטריצה, כפל, או בניית מטריצה לשני שחקנים: כל אחד בונה מטריצה בגודל 3 עד 5 והשני פותר אותה), רמה ודרך פתרון, והקרב מתחיל כשכולם לוחצים ״מוכנים״. כולם מקבלים אותה מטריצה והזמן הקצר מנצח. הנקודות כמו בתרגילי אימון, ואין רמזים. אחרי הפתרון הראשון נשארות לאחרים 5, 10, 20 או 60 דקות, לפי הרמה. צריך חשבון, וההזמנה מופיעה רק כשהאתר פתוח בצד השני. על ניצחונות מקבלים חרבות, כתרים ושריון לאווטאר.
 
 **חברים וטופ 5:** חבר מתווסף אחרי שאישר את הבקשה. בדף של חבר רואים את הנקודות, הרצף והניצחונות שלו, ואת כל הקרבות ביניכם. טופ 5 מציג את השחקנים עם הכי הרבה ניצחונות.
+
+**Doom’s Matrixes:** אירוע לשתי קבוצות, מ־29.12.2026 ב־14:30 עד 31.12 ב־20:00 או עד שקבוצה אוספת 5 חתיכות. שש מטריצות אינסוף, תשובה אחת לכל אחת ושעון שלא נעצר: פתרון בזמן נותן אבן ותיבה, ופתרון באיחור רק תיבה. אחרי טעות מחכים 10 דקות למטריצה חדשה. שש אבנים נותנות נקישה, חתיכה אחת ותיבה מיוחדת. התיבות ונקודות הדום פתוחות עד 2.1.2027 ב־12:00.
 
 **למידה:** שישה שיעורים קצרים עם ציורים שאפשר להפעיל: מה זו מטריצה, למה מותר לדרג, איך מדרגים, כמה פתרונות יש, כפל והופכית.
 
@@ -45,6 +47,7 @@ A forgotten password cannot be recovered.
 - `js/math.js`: exact fractions, row operations, canonical form, inverse, solution spaces.
 - `js/puzzles.js`: generates puzzles from a seed, at four levels. The daily seed is the player's local date, so no server is needed. Changing a generator can change the puzzles of every day; a test guards against that.
 - `js/rewards.js`: points, streaks, streak rewards, training pay, shop items and prices.
+- `js/heroes.js`: the drawings of the items that come only from the event's boxes.
 - `js/avatar.js`: draws the streak avatar as SVG, with everything it can wear. Each drawing has the id of its item in `js/rewards.js`; a test checks that none is missing.
 - `js/icons.js`: the pictures beside the names of the site's parts.
 - `js/account.js`: sign-up, sign-in and the saved record of a player, over the Firebase REST API.
@@ -52,6 +55,8 @@ A forgotten password cannot be recovered.
 - `js/battles.js`: 1V1 battles, one record per battle, which stays as the history. Players ask the server every few seconds; there is no push.
 - `js/friends.js`: friends, the card each player shows them, and the table of winners. Points and wins are counted in the browser, so a player with technical skills could fake them.
 - `js/learn.js`: the lessons and their figures.
+- `js/event.js`: the event Doom's Matrixes: its times, the sides, the stones, the pieces and the boxes. `firestore.rules` has the same times, so change both together. Answers are checked in the browser, so a player with technical skills could fake them.
+- `js/doom.js`: the event's pages, with styles in `css/doom.css`.
 - `js/story.js`: plays the story of the event Doom's Matrixes, page after page, over the whole screen: a narrator, music, words and 3D pictures. `js/story-kit.js` builds the people, runes and lights, `js/story-scenes.js` has a scene for every page, and `js/story-sound.js` plays the music. All of these are loaded only when a story is opened.
 - `js/app.js`: the screens, the clock and the saved results.
 

@@ -18,7 +18,8 @@ globalThis.MatrixRewards = (() => {
   // A matrix that a player built pays by the work in it, so an empty one is not worth much.
   const buildLevel = effort => (effort >= 14 ? 'hard' : effort >= 7 ? 'medium' : 'easy');
 
-  // days: a streak prize. wins: free from this many battles won. Everything else has a price.
+  // days: a streak prize. wins: free from this many battles won. box: the rarity of an item that
+  // comes only from the boxes of the event (js/event.js), and gift: one that its deeds give. Everything else has a price.
   // kind: 'use' items are counted and used up, the others are bought once and one of each kind is
   // in use: 'skin', 'marks', and what the avatar wears (drawn in js/avatar.js).
   const ITEMS = [
@@ -87,8 +88,71 @@ globalThis.MatrixRewards = (() => {
     { id: 'fire-sword', kind: 'hold', wins: 50, name: 'חרב אש' },
     { id: 'diamond-crown', kind: 'hat', wins: 75, name: 'כתר יהלומים' },
     { id: 'legend-sword', kind: 'hold', wins: 100, name: 'חרב האגדה' },
+    { id: 'mystique', kind: 'color', box: 'rare', name: 'כחול של מיסטיק' },
+    { id: 'colossus', kind: 'color', box: 'rare', name: 'אפור מתכתי של קולוסוס' },
+    { id: 'torch', kind: 'color', box: 'rare', name: 'הלפיד האנושי' },
+    { id: 'cosmic', kind: 'color', box: 'rare', name: 'סגול קוסמי' },
+    { id: 'rocky', kind: 'color', box: 'epic', name: 'סלעי כמו הדבר' },
+    { id: 'shards', kind: 'color', box: 'epic', name: 'צלליות שבר' },
+    { id: 'plasma', kind: 'color', box: 'epic', name: 'פלזמה כחולה' },
+    { id: 'hulk', kind: 'color', box: 'legendary', name: 'הענק הירוק' },
+    { id: 'symbiote', kind: 'color', box: 'legendary', name: 'כרום סימביוטי חי' },
+    { id: 'odyssey', kind: 'color', box: 'legendary', name: 'זהב אודיסאה' },
+    { id: 'eye-mask', kind: 'hat', box: 'rare', name: 'מסכת עיניים של דיירדוויל' },
+    { id: 'arrow-cap', kind: 'hat', box: 'rare', name: 'כובע טקטי של הוקאיי' },
+    { id: 'scout-hood', kind: 'hat', box: 'rare', name: 'ברדס סייר' },
+    { id: 'cap-helm', kind: 'hat', box: 'epic', name: 'קסדה של קפטן אמריקה' },
+    { id: 'ant-helm', kind: 'hat', box: 'epic', name: 'קסדה של אנטמן' },
+    { id: 'doom-hood', kind: 'hat', box: 'epic', name: 'ברדס של דום' },
+    { id: 'spider-bot', kind: 'hat', box: 'epic', name: 'ספיידר־בוט' },
+    { id: 'thor-helm', kind: 'hat', box: 'legendary', name: 'קסדה של ת׳ור' },
+    { id: 'loki-helm', kind: 'hat', box: 'legendary', name: 'קסדה של לוקי' },
+    { id: 'magneto', kind: 'hat', box: 'legendary', name: 'קסדה של מגנטו' },
+    { id: 'rift-crown', kind: 'hat', box: 'legendary', name: 'כתר שבר הממדים' },
+    { id: 'visor', kind: 'face', box: 'rare', name: 'ויזור של סייקלופס' },
+    { id: 'war-mask', kind: 'face', box: 'rare', name: 'חצי מסכה של וינטר סולג׳ר' },
+    { id: 'scars', kind: 'face', box: 'rare', name: 'צלקות קרב' },
+    { id: 'doom-mask', kind: 'face', box: 'epic', name: 'מסכה של דום' },
+    { id: 'rock-face', kind: 'face', box: 'epic', name: 'פנים של הדבר' },
+    { id: 'nano-mask', kind: 'face', box: 'epic', name: 'מסכת ננו־טק' },
+    { id: 'venom-face', kind: 'face', box: 'legendary', name: 'פרצוף סימביוט' },
+    { id: 'inf-mask', kind: 'face', box: 'legendary', name: 'מסכת אינסוף' },
+    { id: 'ruler-face', kind: 'face', box: 'legendary', name: 'פרצוף שלטון אודיסאה' },
+    { id: 'agent', kind: 'clothes', box: 'rare', name: 'חליפת אימונים של SHIELD' },
+    { id: 'orbit-suit', kind: 'clothes', box: 'rare', name: 'חליפת חלל בסיסית' },
+    { id: 'wanderer', kind: 'clothes', box: 'rare', name: 'גלימת מטייל מהמולטיוורס' },
+    { id: 'cap-suit', kind: 'clothes', box: 'epic', name: 'חליפת קפטן אמריקה' },
+    { id: 'iron-suit', kind: 'clothes', box: 'epic', name: 'חליפת איירון מן Mk.42' },
+    { id: 'spider-suit', kind: 'clothes', box: 'epic', name: 'חליפת ספיידרמן' },
+    { id: 'doom-cape', kind: 'clothes', box: 'epic', name: 'גלימת דום ירוקה' },
+    { id: 'odin-armor', kind: 'clothes', box: 'legendary', name: 'השריון המלא של ת׳ור' },
+    { id: 'gold-doom', kind: 'clothes', box: 'legendary', name: 'חליפת דום מוזהבת' },
+    { id: 'venom-suit', kind: 'clothes', box: 'legendary', name: 'חליפת סימביוט' },
+    { id: 'king-cape', kind: 'clothes', box: 'legendary', name: 'הגלימה של טל קינן' },
+    { id: 'whip', kind: 'hold', box: 'rare', name: 'שוט אנרגיה של האלמנה השחורה' },
+    { id: 'bow', kind: 'hold', box: 'rare', name: 'קשת מתקפלת' },
+    { id: 'wood-shield', kind: 'hold', box: 'rare', name: 'מגן עץ מאולתר' },
+    { id: 'cap-shield', kind: 'hold', box: 'epic', name: 'מגן של קפטן אמריקה' },
+    { id: 'rings', kind: 'hold', box: 'epic', name: 'הטבעות של שאנג־צ׳י' },
+    { id: 'claws', kind: 'hold', box: 'epic', name: 'טפרים של וולברין' },
+    { id: 'spear', kind: 'hold', box: 'epic', name: 'חנית אסגארדית' },
+    { id: 'mjolnir', kind: 'hold', box: 'legendary', name: 'מיולניר, הפטיש של ת׳ור' },
+    { id: 'stormaxe', kind: 'hold', box: 'legendary', name: 'סטורמברייקר, הגרזן של ת׳ור' },
+    { id: 'gauntlet', kind: 'hold', box: 'legendary', name: 'כפפת אינסוף' },
+    { id: 'wings', kind: 'hold', box: 'legendary', name: 'הכנפיים של פלקון' },
+    { id: 'st-space', kind: 'hold', gift: true, name: 'אבן החלל' },
+    { id: 'st-mind', kind: 'hold', gift: true, name: 'אבן התודעה' },
+    { id: 'st-real', kind: 'hold', gift: true, name: 'אבן המציאות' },
+    { id: 'st-power', kind: 'hold', gift: true, name: 'אבן הכוח' },
+    { id: 'st-time', kind: 'hold', gift: true, name: 'אבן הזמן' },
+    { id: 'st-soul', kind: 'hold', gift: true, name: 'אבן הנשמה' },
+    { id: 'gauntlet6', kind: 'hold', gift: true, name: 'כפפת האינסוף המלאה' },
+    { id: 'piece', kind: 'hold', gift: true, name: 'חתיכה זוהרת של טל קינן' },
+    { id: 'dark-piece', kind: 'hold', gift: true, name: 'חתיכה אפלה של טל קינן' },
+    { id: 'doom-flag', kind: 'hold', gift: true, name: 'דגלון של דום' },
   ];
   const item = id => ITEMS.find(x => x.id === id);
+  const RARITY = { rare: 'Rare', epic: 'Epic', legendary: 'Legendary' };
 
   // Given when the streak reaches exactly this many days.
   const REWARDS = [
@@ -101,11 +165,13 @@ globalThis.MatrixRewards = (() => {
     { days: 100, points: 300000 },
   ];
 
-  const EMPTY = { v: 2, last: 0, played: 0, streak: 0, longest: 0, best: null, points: 0, hints: 0, freezes: 0, owned: [], skin: 'notebook', marks: 'squares', color: 'blue', hat: 'no-hat', face: 'no-face', clothes: 'no-clothes', hold: 'no-hold', mode: 'computer', drill: { kind: 'reduce', level: 'easy' }, fights: 0, wins: 0, fight: { mode: 'computer', level: 'medium', kind: 'solve', size: '4' } };
+  // doom, copies, bought, opened: Doom points, how many of each item from boxes, how many boxes were
+  // bought, and the names of those already opened.
+  const EMPTY = { doom: 0, copies: {}, bought: 0, opened: [], v: 2, last: 0, played: 0, streak: 0, longest: 0, best: null, points: 0, hints: 0, freezes: 0, owned: [], skin: 'notebook', marks: 'squares', color: 'blue', hat: 'no-hat', face: 'no-face', clothes: 'no-clothes', hold: 'no-hold', mode: 'computer', drill: { kind: 'reduce', level: 'easy' }, fights: 0, wins: 0, fight: { mode: 'computer', level: 'medium', kind: 'solve', size: '4' } };
 
   // The first version had other puzzles and no points, so a round already played today may be played again.
   const upgrade = (saved, today) => {
-    const s = { ...EMPTY, owned: [], ...saved };
+    const s = { ...EMPTY, owned: [], copies: {}, opened: [], ...saved };
     if (saved && !saved.v && s.last === today) { s.last--; s.streak = Math.max(0, s.streak - 1); s.played--; }
     s.v = 2;
     return s;
@@ -146,7 +212,7 @@ globalThis.MatrixRewards = (() => {
   // Two devices changed the same account while apart. base is what both began from, mine and
   // theirs are what each has now. Purchases and points of both are kept.
   const further = (a, b) => (b.last - a.last || b.played - a.played || b.points - a.points) > 0 ? b : a;
-  const ROUND = ['last', 'played', 'streak', 'longest', 'best'], COUNTS = ['points', 'hints', 'freezes', 'fights', 'wins'];
+  const ROUND = ['last', 'played', 'streak', 'longest', 'best'], COUNTS = ['points', 'hints', 'freezes', 'fights', 'wins', 'doom', 'bought'];
   const merge = (base, mine, theirs) => {
     const both = k => mine[k] !== base[k] && theirs[k] !== base[k];
     // The same round, or the same gift, on both would count twice.
@@ -156,6 +222,11 @@ globalThis.MatrixRewards = (() => {
     for (const k of ROUND) s[k] = round[k];
     for (const k of COUNTS) s[k] = Math.max(0, theirs[k] + mine[k] - base[k]);
     s.owned = [...new Set([...theirs.owned, ...mine.owned])];
+    // A box that was opened on both gave the same things twice.
+    const seen = base.opened || [], fresh = x => x.opened.filter(b => !seen.includes(b)), twice = fresh(mine).some(b => theirs.opened.includes(b)), more = fresh(mine).length > fresh(theirs).length ? mine : theirs;
+    s.opened = [...new Set([...theirs.opened, ...mine.opened])]; s.copies = {};
+    if (twice) s.doom = more.doom;
+    for (const id of new Set([...Object.keys(theirs.copies), ...Object.keys(mine.copies)])) s.copies[id] = twice ? more.copies[id] || 1 : Math.min(3, Math.max(1, (theirs.copies[id] || 0) + (mine.copies[id] || 0) - ((base.copies || {})[id] || 0)));
     return s;
   };
 
@@ -170,5 +241,5 @@ globalThis.MatrixRewards = (() => {
     return t;
   };
 
-  return { LIMITS, LEVELS, level, drillPoints, buildLevel, ITEMS, REWARDS, EMPTY, points, item, upgrade, gift, alive, settle, merge, owns, canBuy, buy };
+  return { LIMITS, LEVELS, level, drillPoints, buildLevel, ITEMS, RARITY, REWARDS, EMPTY, points, item, upgrade, gift, alive, settle, merge, owns, canBuy, buy };
 })();

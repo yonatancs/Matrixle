@@ -73,7 +73,10 @@ main { max-width: 592px; margin: auto; padding: 8px 16px 56px; display: grid; ga
   display: grid; place-items: center; min-width: 44px; height: 44px; padding: 0 4px;
   font: 500 21px/1 var(--hand); background: var(--cell); border: 1px solid var(--line); border-radius: 4px; white-space: nowrap;
 }
-.mx .long { font-size: 15px }
+.mx [data-fit=long] { font-size: 15px }
+/* Around a matrix that may be wider than the screen */
+.roll { min-width: 0; max-width: 100%; overflow-x: auto; padding: 2px 0 }
+.roll .mx { max-width: none; width: max-content; margin: auto }
 
 /* Home */
 .home { justify-items: center; text-align: center; padding-top: clamp(12px, 4vh, 48px) }
@@ -368,7 +371,7 @@ input {
   .mx.wide { gap: 3px; padding-inline: 10px }
   .mx.wide > :not(.bar) { min-width: 38px; padding: 0 2px; font-size: 18px }
   .flow .mx.wide input { width: 40px; font-size: 17px }
-  .mx.wide .long { font-size: 13px }
+  .mx.wide [data-fit=long] { font-size: 13px }
   .space { gap: 3px; font-size: 18px }
   .space .vec { padding: 5px 7px }
   .space .vec > * { min-width: 38px; height: 44px }
@@ -381,18 +384,20 @@ input {
 }
 
 /* The big matrices of the extreme level. --n: the number of columns, --w: the width of one. */
-.mx.huge { --w: 40px; gap: 3px; padding-inline: 10px }
+.mx.huge { --w: min(40px, calc((min(100vw, 560px) - 114px) / var(--n))); gap: 3px; padding-inline: 10px }
 .flow .mx.huge { --w: 36px }
 .past .mx.huge { --w: 28px }
 .mx.huge > :not(.bar) { min-width: var(--w); padding: 0 1px; font-size: 18px }
-.board .mx.huge input { width: var(--w); font-size: 17px }
-.mx.huge .long { font-size: 13px }
+.board .mx.huge input { width: max(28px, var(--w)); font-size: 17px }
+.board .mx.huge [data-fit=mid] { font-size: clamp(12px, calc(var(--w) * .54), 17px) }
+.board .mx.huge [data-fit=long] { font-size: 12px }
 .past .mx.huge > :not(.bar) { font-size: 14px }
-.past .mx.huge .long { font-size: 11px }
+.board .past .mx.huge [data-fit=mid] { font-size: 12px }
+.board .past .mx.huge [data-fit=long] { font-size: 11px }
 @media (max-width: 480px) {
   .mx.huge, .flow .mx.huge { --w: min(40px, calc((100vw - 100px) / var(--n))); gap: 2px; padding-inline: 8px }
   .mx.huge > :not(.bar), .board .mx.huge input { font-size: clamp(14px, 4.4vw, 18px) }
-  .mx.huge .long { font-size: clamp(10px, 3vw, 13px); letter-spacing: -.4px }
+  .mx.huge [data-fit] { letter-spacing: -.4px }
   .past .mx.huge { --w: 26px }
   .board .new input { width: min(76px, calc((100vw - 106px) / var(--n))); font-size: clamp(17px, 5.4vw, 21px) }
   .pick.many { grid-template-columns: 1fr; gap: 2px }

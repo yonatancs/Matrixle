@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 require('../js/math.js');
 require('../js/puzzles.js');
 require('../js/rewards.js');
+require('../js/heroes.js');
 require('../js/avatar.js');
 require('../js/cloud.js');
 require('../js/battles.js');
@@ -295,7 +296,7 @@ test('the avatar grows on the days that give prizes, and every part in the shop 
   for (const kind of V.PARTS) {
     const goods = W.ITEMS.filter(x => x.kind === kind);
     assert.ok(goods.some(x => x.id === W.EMPTY[kind] && x.price === 0));
-    assert.deepEqual(goods.filter(x => x.price || x.wins || kind === 'color').map(x => x.id).sort(), Object.keys(V.DRAWN[kind]).sort());
+    assert.deepEqual(goods.filter(x => x.price || x.wins || x.box || x.gift || kind === 'color').map(x => x.id).sort(), Object.keys(V.DRAWN[kind]).sort());
     const pictures = goods.map(x => V.draw({ ...W.EMPTY, streak: 12, [kind]: x.id }, { mood: 'happy' }));
     assert.equal(new Set(pictures).size, goods.length);
     for (const svg of pictures) assert.doesNotMatch(svg, /undefined|NaN|\[object/);

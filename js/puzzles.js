@@ -195,6 +195,29 @@ globalThis.MatrixPuzzles = (() => {
   // Training: one type of exercise, or 'all' four, at a level.
   const drill = (seed, kind, level) => build(`${seed}/${level}`, kind === 'all' ? TYPES : [kind], LEVELS[level]);
 
+  /* ---------- The six infinity matrices of the event ---------- */
+  // size: rows and columns, with the column of constants among them. Of the two-digit numbers on the
+  // usual way few are left out here, because nobody reduces these without some.
+  const RAIDS = [
+    { type: 'reduce', size: 7, rank: 5, steps: 34 },
+    { type: 'invert', size: 5, steps: 34 },
+    { type: 'reduce', size: 8, rank: 6, steps: 44 },
+    { type: 'reduce', size: 9, rank: 6, steps: 50 },
+    { type: 'invert', size: 6, steps: 40 },
+    { type: 'multiply', size: 6 },
+  ];
+  // Each player gets their own matrices, and a new one on every attempt.
+  const raid = (seed, i) => {
+    const { type, size: n, rank, steps } = RAIDS[i], r = random(`raid/${seed}/${i}`);
+    if (type === 'multiply') return [multiply(r, { shapes: [[n, n, n]], entries: [-9, 9] })];
+    if (type === 'reduce') return [{ type, unknowns: n - 1, matrix: reducible(r, { rows: n, steps: [steps, steps + 8], limit: 9, free: 4, zeros: n, big: true }, n, n - 1, () => pivotColumns(r, n - 1, rank)) }];
+    for (;;) {
+      const A = wander(r, unit(n), steps, 9);
+      if (max(A) > 9 || zeros(A) > n || anyProportional(A) || !humane(augment(A), n)) continue;
+      return [{ type, matrix: A, answer: inverse(A) }];
+    }
+  };
+
   /* ---------- Matrices that players build for each other ---------- */
   // n equations with n unknowns: n rows of n + 1 whole numbers from −9 to 9.
   const REACH = 9;
@@ -228,5 +251,5 @@ globalThis.MatrixPuzzles = (() => {
   // How many row operations the usual way takes. It sets what a built matrix pays.
   const effort = matrix => rref(matrix, matrix.length).ops.length;
 
-  return { dayNumber, daily, drill, TYPES, REACH, custom, flaw, write, given, invent, effort };
+  return { random, dayNumber, daily, drill, TYPES, RAIDS, raid, REACH, custom, flaw, write, given, invent, effort };
 })();

@@ -1,0 +1,107 @@
+/* The event Doom's Matrixes. Its cards are dark in every design of the site. */
+.doom-card, .doom-head, .doomed { --glow: #5dff94; --king: #ffd968; --night: #0a0c1e; color: #fff }
+.doom-card { width: 100%; background: var(--night); border: 2px solid #2b6b48; border-radius: 16px; overflow: hidden; text-align: center }
+.scene { position: relative }
+.scene img { display: block; width: 100%; height: auto; min-height: 210px; object-fit: cover; object-position: 50% 60% }
+.scene::after { content: ''; position: absolute; inset: 45% 0 -1px; background: linear-gradient(transparent, var(--night)) }
+.scene h2 { position: absolute; z-index: 1; inset: auto 0 4px }
+.doom-card h2, .doom-head h2, .doomed.gate h2 { font: 700 clamp(27px, 8.4vw, 44px)/1.1 Georgia, 'Times New Roman', serif; letter-spacing: .02em; color: #b9ffd2; text-shadow: 0 0 6px var(--glow), 0 0 22px var(--glow), 0 2px 3px #000 }
+.under { display: grid; justify-items: center; gap: 12px; padding: 6px 16px 18px }
+.under p { font-size: 17px; text-wrap: balance }
+.doom-card .main, .doomed .main { background: var(--glow); color: #06210f; min-width: 200px; min-height: 52px; font-size: 19px }
+.doom-card .line { background: none; border-color: var(--glow); color: #b9ffd2 }
+.doomed .quiet { color: #cfe0ff }
+
+/* The countdown: a matrix of one row */
+.mx.count { grid-template-columns: repeat(4, 1fr); gap: 8px; width: min(100%, 380px); padding: 10px 18px }
+.mx.count::before, .mx.count::after { border-color: var(--glow); width: 12px; filter: drop-shadow(0 0 5px var(--glow)) }
+.mx.count:not(.hero) > :not(.bar) { display: grid; gap: 4px; height: auto; min-width: 0; padding: 10px 2px 7px; background: #10142e; border: 1px solid #2b6b48; color: #fff }
+.count b { font: 700 clamp(28px, 9vw, 40px)/1 var(--hand); font-variant-numeric: tabular-nums; text-shadow: 0 0 12px var(--glow) }
+.count small { font: 600 14px/1.2 Assistant, Arial, sans-serif; color: #b9c6e6 }
+
+.doom-head { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 10px; padding: 14px 12px; border-radius: 14px; background: radial-gradient(circle at 12% 40%, #12402a, transparent 45%), radial-gradient(circle at 88% 40%, #4d3a14, transparent 45%), var(--night); text-align: center }
+.doom-head h2 { font-size: clamp(22px, 6.6vw, 38px) }
+.runes { width: clamp(44px, 14vw, 76px); height: auto; filter: drop-shadow(0 0 4px currentColor); color: #5dff94 }
+.doom-head .runes:last-child { color: #ffd36a }
+
+.gem { width: 40px; height: 52px; opacity: .5; filter: grayscale(.45) }
+.gem.lit { opacity: 1; filter: drop-shadow(0 0 7px var(--c)) }
+.sides { display: grid; grid-template-columns: 1fr 1fr; gap: 10px }
+.home .sides { width: 100% }
+.sides > div { display: grid; justify-items: center; gap: 6px; padding: 10px 6px; border-radius: 12px; border: 2px solid transparent; text-align: center; color: #fff }
+.sides .for-hero { background: linear-gradient(#5a4313, #2d2410) }
+.sides .for-doom { background: linear-gradient(#14522f, #0b2617) }
+.sides .ours { border-color: var(--sign) }
+.sides b { font: 700 18px/1.2 var(--hand) }
+.sides small { font-size: 14px; color: #e4eaf8 }
+.bits { display: flex; gap: 3px }
+.bits .gem { width: clamp(20px, 6vw, 28px); height: auto }
+.sides .for-doom .gem.lit { filter: drop-shadow(0 0 5px #5dff94) drop-shadow(0 0 1px #5dff94) }
+
+.stones { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px }
+.stones li { display: grid; justify-items: center; align-content: start; gap: 6px; padding: 14px 8px 12px; background: var(--cell); border: 1px solid var(--line); border-radius: 12px; text-align: center }
+.stones .got { border: 2px solid var(--ok) }
+.stones b { font: 700 19px/1.2 var(--hand) }
+.stones span, .stones small { font-size: 15px; color: var(--soft) }
+.stones button { width: 100%; margin-top: 2px }
+.stones .has { color: var(--ok); font-weight: 700; min-height: 44px; display: grid; place-items: center }
+.start { scroll-margin: 80px }
+.start h3, .catalogue h3 { margin: 0 }
+.start .ways { gap: 8px } .start .ways button { padding: 10px 14px }
+.boxes { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px }
+.boxes p { flex: 1 1 150px }
+.boxes .chest { width: 74px }
+.boxes .avatar, .third .avatar { width: 96px; flex: none }
+.ready { border: 3px solid var(--sign) }
+.third > .avatar { justify-self: start }
+.third { display: flex; align-items: center; gap: 14px }
+.third > div { display: grid; gap: 8px; justify-items: start }
+.purse { grid-template-columns: 1fr auto; align-items: center }
+.purse p > b { font: 700 26px/1 var(--hand) }
+.purse small { display: block; font-size: 15px; color: var(--soft) }
+.catalogue { display: grid; gap: 10px }
+.catalogue .note { background: var(--paper) } .catalogue .note bdi { white-space: nowrap }
+.wear em, .loot em { display: block; justify-self: center; font: 700 14px/1.3 Assistant, Arial, sans-serif; padding: 1px 10px; border-radius: 10px; background: #3f78d8; color: #fff }
+.epic em { background: #8a3fd0 } .legendary em { background: #ffc531; color: #2a1c00 } .gift em { background: #1f7a45 }
+.locked .avatar { filter: grayscale(1) brightness(.75) opacity(.45) }
+.armies { display: grid; grid-template-columns: 1fr 1fr; gap: 10px }
+.armies ul { margin-top: 6px } .armies li { display: flex; justify-content: space-between; gap: 6px; padding: 5px 0; border-top: 1px solid var(--line); overflow-wrap: anywhere }
+.armies small { flex: none; color: var(--soft); font-size: 14px }
+
+/* Over the whole screen */
+.in-doom { overflow: hidden }
+.doomed { position: fixed; inset: 0; z-index: 80; display: grid; place-items: center; overflow: auto; padding: 20px 16px; background: radial-gradient(circle at 50% 38%, #1c3a5a, var(--night) 70%); text-align: center }
+.doomed h2 { font: 700 30px/1.2 var(--hand) }
+.won { display: grid; justify-items: center; gap: 14px; width: 100%; max-width: 620px }
+.won > .gem { width: 130px; height: auto; margin: 10px }
+.bare { padding: 0 }
+.won .chest { width: min(62vw, 250px) }
+.chest { overflow: visible } .chest .lid, .chest .seal { transform-origin: 30px 88px } .chest .beam { opacity: 0 }
+.loot { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px }
+.loot li { flex: 0 1 172px; display: grid; justify-items: center; align-content: start; gap: 5px; padding: 12px 8px; border-radius: 14px; background: #f4f7ff; color: #14213f; border: 4px solid #3f78d8; box-shadow: 0 0 18px #3f78d8aa }
+.loot .epic { border-color: #8a3fd0; box-shadow: 0 0 22px #a45af0 } .loot .legendary { border-color: #ffc531; box-shadow: 0 0 30px #ffc531; background: #fff8e0 }
+.loot .avatar { width: 116px } .loot b { font: 700 17px/1.2 var(--hand) } .loot small { font-size: 14px; line-height: 1.25 }
+.gate { align-content: center; padding: 0 0 env(safe-area-inset-bottom, 0px); background: var(--night) }
+.gate > img { width: min(100%, 940px, 100vh); height: auto; -webkit-mask: linear-gradient(#000 72%, transparent); mask: linear-gradient(#000 72%, transparent) }
+.gate > div { position: relative; display: grid; justify-items: center; gap: 12px; margin-top: -28px; padding: 0 20px 24px }
+.gate p { max-width: 26em; font-size: 19px; text-wrap: balance }
+.snap { padding: 0; background: #000 }
+.snap canvas, .snap .flash { position: absolute; inset: 0; width: 100%; height: 100% }
+.snap .flash { opacity: 0 } .snap.plain { background: radial-gradient(circle, #fff3b0, #7a4fc0 45%, #000) }
+#clock.late { color: var(--err) }
+
+@media (prefers-reduced-motion: no-preference) {
+  .opening .chest { animation: rattle .55s linear } .opening .chest .lid { animation: lid .5s .5s ease-out forwards } .opening .chest .seal { animation: lid .5s .5s ease-out forwards } .opening .chest .beam { animation: fade .4s .55s forwards }
+  .loot li { animation: deal .45s calc(var(--i) * .22s + .05s) cubic-bezier(.2, 1.4, .5, 1) backwards }
+  .won > .gem { animation: float 3s ease-in-out infinite }
+  .float { animation: float 3s ease-in-out infinite } .glow { animation: glow 1.8s ease-in-out infinite }
+  .shake { animation: quake .9s linear }
+  .scene .runes { animation: float 4s ease-in-out infinite }
+  @keyframes rattle { 0%, 100% { transform: none } 20%, 60% { transform: rotate(-5deg) translateX(-4px) } 40%, 80% { transform: rotate(5deg) translateX(4px) } }
+  @keyframes lid { to { transform: rotate(-64deg) translate(-6px, -14px) } }
+  @keyframes fade { to { opacity: 1 } }
+  @keyframes deal { from { opacity: 0; transform: translateY(60px) scale(.5) rotate(-10deg) } }
+  @keyframes float { 50% { transform: translateY(-5px) } }
+  @keyframes glow { 50% { opacity: .55 } }
+  @keyframes quake { 0%, 100% { transform: none } 10%, 50%, 90% { transform: translate(-9px, 6px) rotate(-.7deg) } 30%, 70% { transform: translate(9px, -6px) rotate(.7deg) } 20%, 60% { transform: translate(5px, 8px) } 40%, 80% { transform: translate(-6px, -7px) } }
+}

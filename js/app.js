@@ -1,5 +1,5 @@
 {
-  const M = globalThis.MatrixMath, P = globalThis.MatrixPuzzles, W = globalThis.MatrixRewards, A = globalThis.MatrixAccount, C = globalThis.MatrixCloud, B = globalThis.MatrixBattles, I = globalThis.MatrixIcons, F = globalThis.MatrixFriends, V = globalThis.MatrixAvatar;
+  const M = globalThis.MatrixMath, P = globalThis.MatrixPuzzles, W = globalThis.MatrixRewards, A = globalThis.MatrixAccount, C = globalThis.MatrixCloud, B = globalThis.MatrixBattles, I = globalThis.MatrixIcons, F = globalThis.MatrixFriends, V = globalThis.MatrixAvatar, E = globalThis.MatrixEvent;
   const $ = id => document.getElementById(id);
   const app = $('app'), clock = $('clock'), wallet = $('wallet');
 
@@ -18,6 +18,8 @@
     multiply: 'מלאו את תוצאת המכפלה.',
     invert: 'מצאו את <bdi dir="ltr">A⁻¹</bdi> בעזרת דירוג של <bdi dir="ltr">(A|I)</bdi>, או קבעו שאין הופכית.',
   };
+
+  const RAID_INVERT = 'מצאו את <bdi dir="ltr">A⁻¹</bdi> בעזרת דירוג של <bdi dir="ltr">(A|I)</bdi>. למטריצה הזאת יש הופכית.';
 
   // Browser storage may be blocked; the game then remembers only until the page closes.
   const memory = {};
@@ -47,7 +49,8 @@
   //   phase: 'play' | 'solved' | 'done', award}. mode is the way of solving the
   //   daily round, chosen once. kind and level belong to training (practice). duel: the id of a battle,
   //   which is also practice as far as points and corrections go. given: the matrix that the other
-  //   player built, in a battle of the kind 'build'.
+  //   player built, in a battle of the kind 'build'. raid: {i, n, at} for matrix n of infinity stone i
+  //   in the event (js/event.js), begun at that time of the server. It is practice with one answer.
   // cur.steps: [{ops, rows}]. The site computes a step without rows; otherwise rows holds what the
   //   player typed for each changed row. cur.draft: the operations on the arrow being worked on.
   // cur.stage is 'rows' or 'space', cur.params the chosen number of parameters ('none' for no
@@ -65,7 +68,7 @@
     if (g.cur.ops) g.cur = { ...fresh(), ...g.cur, mode: 'computer', steps: g.cur.ops.map(op => ({ ops: [op] })), ops: undefined };
     if (!g.practice && !g.mode) g.mode = g.cur.mode || 'computer'; // rounds begun before the choice existed
     game = g;
-    puzzles = g.given ? [P.custom(g.given)] : g.practice ? P.drill(g.seed, g.kind, g.level) : P.daily(g.day);
+    puzzles = g.raid ? P.raid(g.seed, g.raid.i) : g.given ? [P.custom(g.given)] : g.practice ? P.drill(g.seed, g.kind, g.level) : P.daily(g.day);
     resetUi();
   };
   const start = extra => {
@@ -73,7 +76,7 @@
     view = 'play'; save(); touch(); render(); scrollTo(0, 0);
   };
   const startDrill = () => start({ practice: true, ...bank.drill, seed: `drill-${Math.random()}` });
-  const save = () => { if (game.duel) store.set('duel', game); else if (!game.practice) { store.set('game', game); touch(4000); } };
+  const save = () => { if (game.raid) { if (game.phase === 'play') store.set('raid', game); } else if (game.duel) store.set('duel', game); else if (!game.practice) { store.set('game', game); touch(4000); } };
   const daily = () => { const g = store.get('game'); return g && g.v === 2 && g.day === today() ? g : null; };
 
   const index = () => game.splits.length - (game.phase === 'play' ? 0 : 1);
@@ -103,12 +106,14 @@
       if (earned) setBank({ ...bank, points: bank.points + earned });
       report({ ms, end: how || 'solved', earned });
     }
-    save(); if (!game.duel) touch();
+    if (game.raid) game.raid.how = D.ended(game.raid, game.splits[0].ms, how);
+    save(); if (!game.duel && !game.raid) touch();
     render();
     if (how === 'missed') scrollTo(0, 0);
   };
   const next = () => {
     if (game.duel) { game.phase = 'done'; save(); return openDuel(); }
+    if (game.raid) return D.back(game.raid);
     if (game.splits.length === puzzles.length) {
       game.phase = 'done'; view = 'results'; record();
     } else {
@@ -169,20 +174,20 @@
   const sync = () => {
     if (!who) return Promise.resolve();
     const at = edits;
-    look = Date.now() + 10e3;
+    look = Date.now() + (view === 'play' ? 30e3 : 15e3);
     running = running || exchange().then(() => '', e => e.code || 'server').then(code => {
       running = null;
       if (code === 'conflict') { look = Date.now() + 1000; return; } // another device saved just now
       if (!code && edits !== at) { clearTimeout(timer); timer = setTimeout(sync, 300); }
       if (!code && who) show();
       if (code) look = Date.now() + (code === 'busy' ? 120e3 : 20e3);
-      if (trouble !== code) { trouble = code; if (view === 'home') render(); }
+      if (trouble !== code) { trouble = code; if (view === 'home') redraw(); }
     });
     return running;
   };
   // While someone is here, what other devices saved shows up by itself.
   const watch = () => {
-    if (!who || document.hidden || trouble === 'signin' || Date.now() - active > 10 * 60e3) return;
+    if (!who || document.hidden || trouble === 'signin' || Date.now() - active > 10 * 60e3 || view === 'play' && game.raid) return;
     if (Date.now() > look) sync();
     if (Date.now() > champDue && view !== 'play') seekFirst();
   };
@@ -202,9 +207,9 @@
   const leave = async () => {
     if (match) await quit();
     await sync(); if (synced().dirty) await sync(); // the first may have begun before the last change
-    if (!synced().dirty) for (const k of ['stats', 'game', 'sync', 'listed', 'card', 'pals']) store.drop(k);
+    if (!synced().dirty) for (const k of ['stats', 'game', 'sync', 'listed', 'card', 'pals', ...D.KEYS]) store.drop(k);
     clearTimeout(timer); invites = []; asks = []; champ = {}; notice(); who = null; trouble = ''; device.drop('account');
-    bank = W.upgrade(store.get('stats'), today()); dress(); goHome();
+    bank = W.upgrade(store.get('stats'), today()); dress(); D.meet(); goHome();
   };
 
   const PROBLEMS = {
@@ -253,13 +258,15 @@
   };
 
   /* ---------- Pieces ---------- */
-  const cell = (x, cls = '') => { const t = M.fmt(x); return `<span class="${cls}${t.length > 4 ? ' long' : ''}">${t}</span>`; };
+  const fit = text => (text.length > 4 ? 'long' : text.length > 2 ? 'mid' : ''); // long numbers get smaller digits
+  const cell = (x, cls = '') => { const t = M.fmt(x); return `<span class="${cls}" data-fit="${fit(t)}">${t}</span>`; };
   // One matrix. item(i, j) gives the HTML of an entry, and split draws the bar of an augmented
-  // matrix before that column.
+  // matrix before that column. One that is wider than the screen rolls sideways.
   const grid = (rows, cols, split, item) => {
     const bar = split > 0 && split < cols;
-    return `<div class="mx${cols > 5 ? ' wide' : ''}${cols > 6 ? ' huge' : ''}" style="--n:${cols};grid-template-columns:${bar ? `repeat(${split},auto) 2px repeat(${cols - split},auto)` : `repeat(${cols},auto)`}">${
-      Array.from({ length: rows }, (_, i) => Array.from({ length: cols }, (_, j) => (bar && j === split ? '<i class="bar"></i>' : '') + item(i, j)).join('')).join('')}</div>`;
+    const huge = cols > 6;
+    return `${huge ? '<div class="roll">' : ''}<div class="mx${cols > 5 ? ' wide' : ''}${huge ? ' huge' : ''}" style="--n:${cols};grid-template-columns:${bar ? `repeat(${split},auto) 2px repeat(${cols - split},auto)` : `repeat(${cols},auto)`}">${
+      Array.from({ length: rows }, (_, i) => Array.from({ length: cols }, (_, j) => (bar && j === split ? '<i class="bar"></i>' : '') + item(i, j)).join('')).join('')}</div>${huge ? '</div>' : ''}`;
   };
   const matrix = (A, cls = () => '', split = -1) => { const B = M.toF(A); return grid(B.length, B[0].length, split, (i, j) => cell(B[i][j], cls(i, j))); };
   const input = (id, r, c, label) => `<input id="${id}" data-r="${r}" data-c="${c}" inputmode="none" autocomplete="off" maxlength="9" aria-label="${label}">`;
@@ -413,7 +420,7 @@
     if (params === 'none') return '<p class="flat">אין פתרון</p>';
     const list = parts(p, params), rows = Array.from({ length: p.unknowns }, (_, r) => r);
     if (!list.length) return '<p class="flat"><bdi dir="ltr">x = 0</bdi></p>';
-    return `<div class="space"><div class="mx vec">${rows.map(r => `<b>x${'₁₂₃₄₅₆'[r]}</b>`).join('')}</div><span>=</span>${list.map((part, i) =>
+    return `<div class="space"><div class="mx vec">${rows.map(r => `<b>x${'₁₂₃₄₅₆₇₈₉'[r]}</b>`).join('')}</div><span>=</span>${list.map((part, i) =>
       `${part === 'p' ? '' : `<span>${i ? '+ ' : ''}${part}</span>`}<div class="mx vec">${rows.map(r => fill(part, r, i)).join('')}</div>`).join('')}</div>`;
   };
   const PART = { p: 'הפתרון הפרטי', t: 'הווקטור של t', s: 'הווקטור של s' };
@@ -442,13 +449,14 @@
   /* ---------- סיימתי: nothing is judged before this ---------- */
   const answerBoard = p => `${matrix(p.a)}<span>·</span>${matrix(p.b)}<div class="new"><span>=</span>${inputs('cell', p.answer.length, p.answer[0].length)}</div>`;
   const fields = () => [...app.querySelectorAll('.mx input')];
+  const fill = cells => fields().forEach(e => { e.value = cells[e.id] || ''; e.dataset.fit = fit(e.value); });
   const paint = marks => fields().forEach(e => { e.className = marks[e.id] || ''; });
   // marks: colours of the typed cells by id, where the answer was typed. The daily round takes one
-  // answer, so a wrong one ends the puzzle without points. In training it can be corrected.
+  // answer, so a wrong one ends the puzzle without points, and so do the infinity matrices. In training it can be corrected.
   const wrong = (text, marks) => {
     const { cur } = game;
     cur.errors++; cur.shown = true;
-    if (!game.practice) { cur.fault = text; cur.marks = marks; return finish('missed'); }
+    if (!game.practice || game.raid) { cur.fault = text; cur.marks = marks; return finish('missed'); }
     save(); render(); paint(marks || {}); say(text);
     const first = fields().find(e => e.className && e.className !== 'ok');
     if (first) first.focus({ preventScroll: true });
@@ -479,6 +487,8 @@
     if (game.cur.mode === 'paper') { if (filled()) compare(p.answer && p.answer.flat()); return; }
     if (isFinal(p, current(p))) return finish();
     const bad = mistake(p);
+    // Only not there yet, which costs nothing in the event.
+    if (game.raid && !bad) return say('עוד לא הגעתם למטריצת היחידה בצד שמאל.');
     // In training the answer is not given away: there may be no inverse at all.
     wrong(bad ? `יש טעות חישוב בצעד ${bad.step}.` : p.answer || game.practice ? 'בצד שמאל צריכה להיות מטריצת היחידה.' : 'למטריצה הזאת אין הופכית.', {});
   };
@@ -562,7 +572,7 @@
     return op ? `נסו ${ltr(formula({ ...op, c: op.c && M.fmt(op.c) }))}` : 'אין מה לדרג יותר.';
   };
   const hint = () => {
-    if (!bank.hints || game.duel) return;
+    if (!bank.hints || game.duel || game.raid) return;
     const text = hintText(puzzle());
     game.cur.hints++;
     setBank({ ...bank, hints: bank.hints - 1 });
@@ -601,24 +611,24 @@
   const missedView = (p, s, head, onward) => {
     const { fault, marks, mode } = game.cur;
     app.classList.toggle('broad', isRows(p) && mode !== 'computer');
-    app.innerHTML = `${head}</section><div class="solved lost" role="status"><strong>לא נכון</strong><p>${fault} אין נקודות על החידה הזאת.</p>${onward}</div>
+    app.innerHTML = `${head}</section><div class="solved lost" role="status"><strong>לא נכון</strong><p>${fault} ${game.raid ? 'בעוד 10 דקות תחכה לכם מטריצה חדשה לאבן הזאת.' : 'אין נקודות על החידה הזאת.'}</p>${onward}</div>
       ${marks ? `<h3>התשובה שלכם</h3><div class="board">${work(p, false)}</div>${isSystem(p) ? spacePanel(p) : ''}` : ''}
       <h3>הפתרון הנכון</h3><div class="board">${solvedBoard(p, s)}</div>${why(p) ? `<p class="solved">${why(p)}</p>` : ''}`;
-    fields().forEach(e => { e.value = game.cur.cells[e.id] || ''; e.readOnly = true; e.tabIndex = -1; });
+    fill(game.cur.cells); fields().forEach(e => { e.readOnly = true; e.tabIndex = -1; });
     app.querySelectorAll('.free button').forEach(b => { b.disabled = true; });
     paint(marks || {});
   };
 
   const playView = () => {
-    const p = puzzle(), head = `${steps()}<section class="task"><h2>${NAMES[p.type]}</h2>${game.duel ? `<p>קרב מול ${nicks(rest(match.s))}. ${about(match.s)}</p>` : ''}`;
+    const p = puzzle(), head = `${steps()}<section class="task"><h2>${NAMES[p.type]}</h2>${game.duel ? `<p>קרב מול ${nicks(rest(match.s))}. ${about(match.s)}</p>` : ''}${game.raid ? `<p><b>${E.STONES[game.raid.i].name}</b></p>` : ''}`;
     if (game.phase === 'solved') {
       const s = game.splits[game.splits.length - 1], last = game.splits.length === puzzles.length;
-      const onward = `<button type="button" class="main play" id="next">${last ? 'לתוצאות' : 'לחידה הבאה'}</button>
+      const onward = `<button type="button" class="main play" id="next">${game.raid ? (s.gaveUp || s.missed ? 'חזרה לאיוונט' : 'לפרס') : last ? 'לתוצאות' : 'לחידה הבאה'}</button>
         ${last ? '' : '<p class="note">השעון עצר. הוא ימשיך עם החידה הבאה.</p>'}`;
       if (s.missed) missedView(p, s, head, onward);
       else app.innerHTML = `${head}</section><div class="board">${solvedBoard(p, s)}</div>
         <div class="solved" role="status"><strong>${s.gaveUp ? 'זה הפתרון' : `נפתר תוך <bdi dir="ltr">${time(s.ms)}</bdi>`}</strong>${why(p) ? `<p>${why(p)}</p>` : ''}
-        ${onward}</div>`;
+        ${game.raid && !s.gaveUp ? `<p>${game.raid.how === 'stone' ? `${E.STONES[game.raid.i].name} שלכם.` : 'הזמן לאבן עבר, אבל תיבה מגיעה לכם.'}</p>` : ''}${onward}</div>`;
       return $('next').focus({ preventScroll: true });
     }
     const { cur } = game, { mode } = cur, system = isSystem(p), rows = isRows(p);
@@ -629,21 +639,22 @@
     const acts = filling ? button('next-step', 'לצעד הבא', 'main') + (system ? button('to-space', 'למרחב הפתרונות') : '')
       : ui.adding ? ''
       : reducing && system ? button('to-space', 'למרחב הפתרונות', 'main')
-      : button('check', 'סיימתי', 'main') + (rows && !system ? button('none', 'אין הופכית') : space && !paper ? button('to-rows', 'חזרה לדירוג') : '');
+      : button('check', 'סיימתי', 'main') + (rows && !system ? (game.raid ? '' : button('none', 'אין הופכית')) : space && !paper ? button('to-rows', 'חזרה לדירוג') : '');
     app.classList.toggle('broad', manual || paper);
     app.innerHTML = `${head}
         ${rows && game.practice && !game.duel ? `<div class="modes" role="group" aria-label="איך פותרים">${Object.entries(MODES).map(([k, t]) => `<button type="button" data-mode="${k}" aria-pressed="${mode === k}">${t}</button>`).join('')}</div>` : ''}
-        <p>${TASKS[p.type]}${rows ? ` ${HOW[mode]}` : ''}</p></section>
+        <p>${game.raid && p.type === 'invert' ? RAID_INVERT : TASKS[p.type]}${rows ? ` ${HOW[mode]}` : ''}</p></section>
       <div class="board">${work(p, reducing)}</div>
       ${reducing && !filling ? panel() : ''}${space ? spacePanel(p) : ''}
       <p class="say" id="say" role="status"></p>
       <div class="acts">${acts}</div>
-      ${!game.practice && acts.includes('id="check"') ? '<p class="note once">יש תשובה אחת לכל חידה. אחרי ״סיימתי״ אי אפשר לתקן.</p>' : ''}
+      ${(!game.practice || game.raid) && acts.includes('id="check"') ? '<p class="note once">יש תשובה אחת לכל חידה. אחרי ״סיימתי״ אי אפשר לתקן.</p>' : ''}
+      ${game.raid ? '<p class="note once" id="late" role="status" hidden>הזמן לאבן עבר. אפשר להמשיך, ותשובה נכונה שווה עדיין תיבה.</p>' : ''}
       ${game.duel ? `<p class="note once" id="foe" role="status">${foeText()}</p>` : ''}
-      <div class="foot">${bank.hints && !game.duel ? `<button type="button" class="quiet" id="hint">רמז (${bank.hints})</button>` : ''}<button type="button" class="quiet" id="giveup">ויתור והצגת הפתרון</button></div>`;
+      <div class="foot">${bank.hints && !game.duel && !game.raid ? `<button type="button" class="quiet" id="hint">רמז (${bank.hints})</button>` : ''}<button type="button" class="quiet" id="giveup">ויתור והצגת הפתרון</button></div>`;
     if ($('formula')) preview();
     if ($('factor')) $('factor').value = ui.c;
-    fields().forEach(e => { e.value = cur.cells[e.id] || ''; });
+    fill(cur.cells);
     if ($('factor') || fields().length) app.querySelector('.foot').insertAdjacentHTML('beforebegin', pad());
     const first = $('factor') || fields().find(e => !e.value);
     if (first) first.focus({ preventScroll: true });
@@ -681,6 +692,7 @@
     app.innerHTML = `<h1 class="mx hero" aria-label="Matrixle">${[...'MATRIXLE'].map((c, i) => `<span class="${['b', '', 'g', '', '', 'y', '', 'g'][i]}" aria-hidden="true">${c}</span>`).join('')}</h1>
       <div><p class="day">סיבוב ${today()}, ${date}</p>
       ${bank.played ? '' : '<p class="what">ארבע חידות מטריצות על זמן: דירוג, מערכת הומוגנית, כפל והופכית. מחר יהיו חדשות.</p>'}</div>
+      ${D.card()}
       ${petBox()}
       <button type="button" class="main play" id="play">${running ? 'המשך' : g ? 'לתוצאות של היום' : 'Play'}</button>
       ${running && g.phase === 'play' ? '<p class="note">התחלתם כבר היום, והשעון עדיין רץ.</p>' : ''}
@@ -765,7 +777,7 @@
       if (x.max && bank[x.id] >= x.max) return '<span class="note">יש לכם את המקסימום</span>';
       return `<button type="button" class="main" data-buy="${x.id}"${W.canBuy(bank, x) ? '' : ' disabled'} aria-label="קניית ${x.name} ב־${num(x.price)} נקודות">${num(x.price)} נק׳</button>`;
     };
-    const kind = k => W.ITEMS.filter(x => (k === 'battle' ? x.wins : x.kind === k && !x.wins)), streak = W.alive(bank, today());
+    const kind = k => W.ITEMS.filter(x => (k === 'battle' ? x.wins : x.kind === k && !x.wins && (!(x.box || x.gift) || W.owns(bank, x)))), streak = W.alive(bank, today());
     const choice = (name, all, now) => Object.entries(all).map(([k, t]) => `<button type="button" data-${name}="${k}" aria-pressed="${k === now}">${t}</button>`).join('');
     const shelves = {
       avatar: () => `<div class="stand">${avatar()}</div><p class="note once">${streak ? `${V.stage(streak).name}, רצף של ${streak}. ` : ''}${V.STAGES.find(x => x.days > streak) ? `האווטאר גדל ברצף של ${V.STAGES.filter(x => x.days > Math.max(1, streak)).map(x => x.days).join(', ').replace(/, (\d+)$/, ' ו־$1')} ימים.` : 'הגעתם לשלב הכי גבוה.'}</p>
@@ -797,7 +809,14 @@
   };
 
   const tick = () => {
-    if (view === 'play') clock.textContent = time(total());
+    if (view === 'play') {
+      // An infinity matrix counts down to the end of its time, and then on.
+      const left = game.raid ? E.STONES[game.raid.i].minutes * 60e3 - total() : 0;
+      clock.textContent = !game.raid ? time(total()) : left > 0 ? time(left + 999) : `+${time(-left)}`;
+      clock.classList.toggle('late', !!game.raid && left <= 0);
+      if ($('late')) $('late').hidden = left > 0;
+    }
+    D.tick();
     const until = $('until');
     if (until) {
       const now = new Date();
@@ -807,9 +826,12 @@
     }
   };
   const render = () => {
+    // A matrix that was rolled sideways stays where it was.
+    const roll = view === 'play' && app.querySelector('.roll'), left = roll ? roll.scrollLeft : 0;
     app.className = view;
     clock.hidden = view !== 'play'; wallet.hidden = view === 'play'; notice();
-    ({ home: homeView, play: playView, results: resultsView, shop: shopView, hard: hardView, choose: chooseView, account: accountView, duel: duelView, friends: friendsView, friend: palView, top: topView, learn: learnView })[view]();
+    ({ home: homeView, play: playView, results: resultsView, shop: shopView, hard: hardView, choose: chooseView, account: accountView, duel: duelView, friends: friendsView, friend: palView, top: topView, learn: learnView, doom: D.view })[view]();
+    if (left && view === 'play' && app.querySelector('.roll')) app.querySelector('.roll').scrollLeft = left;
     tick();
   };
   // Draws the page again where it stands, without taking the player out of a field or dropping a message.
@@ -834,7 +856,7 @@
   const meet = () => {
     match = who ? store.get('match') : null; if (match && match.v !== 2) setMatch(null);
     invites = []; asks = []; closed = false; shown = ''; best = null; champ = {}; champDue = 0; between = {}; party = []; due = askDue = tendDue = 0;
-    pals = (who && store.get('pals')) || { list: [], cards: {} };
+    pals = (who && store.get('pals')) || { list: [], cards: {} }; D.meet();
     if (who && store.get('listed') !== who.name) { const user = who; C.announce(user).then(() => { if (who === user) store.set('listed', user.name); }, () => { /* tried again next time */ }); }
   };
   const inDuel = () => view === 'duel' || (view === 'play' && !!game.duel);
@@ -895,7 +917,7 @@
   // Asks the server every so often, and only while someone is here: often in a battle, less for
   // invitations. Stays out of the daily round.
   const beat = () => {
-    if (!who || closed || asking || count || Date.now() < due || Date.now() - active > 10 * 60e3 || view === 'play' && !game.practice) return;
+    if (!who || closed || asking || count || Date.now() < due || Date.now() - active > 10 * 60e3 || view === 'play' && (!game.practice || game.raid)) return;
     const user = who, s = match && match.s, on = s && live(s), near = s && inDuel();
     const pause = document.hidden ? 30e3 : !near ? 15e3 : on ? 2500 : 5000;
     // Set before asking, so that whoever sets it to 0 meanwhile is heard.
@@ -916,7 +938,7 @@
   const notice = () => {
     const el = $('notice'), s = match && match.s, playing = view === 'play' || count, call = invites[0], ask = asks[0];
     const button = (act, text, cls = 'main') => `<button type="button" class="${cls}" data-act="${act}">${text}</button>`;
-    const html = playing && !document.hidden || view === 'play' && !game.practice ? ''
+    const html = playing && !document.hidden || view === 'play' && (!game.practice || game.raid) ? ''
       : s && live(s) && !match.mine && (!inDuel() || s.started) ? `<p>הקרב מול ${nicks(rest(s))} ${s.started ? 'התחיל' : 'מחכה לכם'}.</p>${button('back', 'לקרב')}`
       : call ? `<p>הזמנה לקרב מ־${nick(call.players[0].name)}: ${fullAbout(call)}${call.players.length > 2 ? `, ${call.players.length} שחקנים` : ''}</p>${button('join', 'להיכנס')}${button('refuse', 'לא עכשיו', 'line')}`
       : ask && view !== 'friends' ? `<p>בקשת חברות מ־${nick(ask.name)}</p>${button('befriend', 'לאשר')}${button('ignore', 'לא', 'line')}` : '';
@@ -971,7 +993,7 @@
       view = 'play'; save(); render(); scrollTo(0, 0);
     }, 1000);
   };
-  const failure = e => ({ self: 'אי אפשר להזמין את עצמכם.', missing: `לא מצאנו שחקן בשם ״${e.name}״. אם יש שם כזה, צריך להיכנס איתו לאתר פעם אחת ואז לנסות שוב.`, denied: 'החלק הזה עוד לא הופעל באתר.' }[e.code] || PROBLEMS[e.code] || 'משהו השתבש. נסו שוב.');
+  const failure = e => ({ self: 'אי אפשר להזמין את עצמכם.', closed: 'האיוונט כבר נסגר.', missing: `לא מצאנו שחקן בשם ״${e.name}״. אם יש שם כזה, צריך להיכנס איתו לאתר פעם אחת ואז לנסות שוב.`, denied: 'החלק הזה עוד לא הופעל באתר.' }[e.code] || PROBLEMS[e.code] || 'משהו השתבש. נסו שוב.');
   // Runs something that a button started. While it runs the button is off, and a problem is written on the page.
   const doing = async (b, work) => {
     b.disabled = true;
@@ -1032,7 +1054,7 @@
       <button type="button" class="main play" id="give">המטריצה מוכנה</button>
       <div class="foot"><button type="button" class="quiet" id="invent">מילוי אקראי</button><button type="button" class="quiet" id="wipe">ניקוי</button></div>${pad()}${out()}`;
     const { cells } = making();
-    fields().forEach(e => { e.value = cells[e.id] || ''; });
+    fill(cells);
   };
   const lookOf = x => ({ ...V.unpack(x.look || (pals.cards[x.key] || {}).look), first: x.key === champ.key });
   // Everybody's avatars. mood(x) and under(x) are for one player.
@@ -1209,6 +1231,15 @@
     if (same) same.focus({ preventScroll: true });
   };
 
+  /* ---------- Doom's Matrixes ---------- */
+  const D = globalThis.MatrixDoom({ $, app, num, nick, time, store, device, say, dots, today, fresh, doing, redraw, MODES, HOW,
+    who: () => who, view: () => view, bank: () => bank, setBank, look: myLook,
+    idle: () => Date.now() - active > 10 * 60e3,
+    // Whether a story may come up now by itself.
+    free: () => view !== 'play' && !count && !(view === 'duel' && match),
+    go: to => { view = to; render(); scrollTo(0, 0); },
+    play: g => { load(g); view = 'play'; save(); render(); scrollTo(0, 0); } });
+
   /* ---------- Events ---------- */
   let field = null; // the input the on-screen keypad types into
   app.addEventListener('focusin', e => { if (e.target.matches('.mx input, #factor')) { field = e.target; field.select(); } });
@@ -1219,7 +1250,7 @@
     if (e.target.id === 'friend') { typedPal = e.target.value; return; }
     if (e.target.dataset.slide) { app.querySelector('.live').innerHTML = lessons.slide(e.target.dataset.slide, e.target.value); return; }
     if (!e.target.matches('.mx input')) return;
-    e.target.className = '';
+    e.target.className = ''; e.target.dataset.fit = fit(e.target.value);
     if (view === 'duel') { const m = making(); m.cells[e.target.id] = e.target.value; store.set('making', m); $('worth').textContent = worth(+match.s.level); return; }
     game.cur.cells[e.target.id] = e.target.value; save();
   });
@@ -1269,6 +1300,7 @@
       ui[d.pick] = row;
       return render();
     }
+    if (d.doom) return D.press(b);
     if (d.learn) return learnPress(d.learn);
     if (d.lesson) return openLesson(+d.lesson);
     if (d.fight) {
@@ -1341,7 +1373,7 @@
     if (b.id === 'next') return next();
     if (b.id === 'giveup') {
       if (d.sure) return finish('gaveUp');
-      d.sure = '1'; b.textContent = 'בטוח? לחיצה נוספת תציג את הפתרון';
+      d.sure = '1'; b.textContent = game.raid ? 'בטוח? אחרי ויתור מחכים 10 דקות' : 'בטוח? לחיצה נוספת תציג את הפתרון';
     }
   });
 
@@ -1361,7 +1393,7 @@
   });
   for (const type of ['focus', 'pageshow', 'online']) addEventListener(type, () => { look = 0; active = Date.now(); });
   setInterval(tick, 250);
-  setInterval(() => { beat(); watch(); }, 500);
+  setInterval(() => { beat(); watch(); D.beat(); }, 500);
   for (const type of ['pointerdown', 'pointermove', 'keydown']) document.addEventListener(type, () => { active = Date.now(); });
   $('notice').addEventListener('click', e => { const b = e.target.closest('button'); if (b) answer(b); });
   dress();
