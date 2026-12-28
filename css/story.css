@@ -1,0 +1,17 @@
+/* The story of the event, over the whole screen. */
+.in-story { overflow: hidden; }
+.story { position: fixed; inset: 0; z-index: 90; background: #000; color: #fff; direction: rtl; font-family: Assistant, system-ui, sans-serif; user-select: none; -webkit-user-select: none; }
+.story canvas, .story > i { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.story .shade { background: linear-gradient(to top, rgb(0 0 0 / .72), rgb(0 0 0 / .42) 14%, transparent 30%), radial-gradient(ellipse at 50% 45%, transparent 55%, rgb(0 0 0 / .55)); }
+.story .flash { opacity: 0; }
+.story .bars { position: absolute; inset: max(10px, env(safe-area-inset-top)) 14px auto; display: flex; gap: 5px; }
+.story .bars i { flex: 1; height: 3px; border-radius: 3px; background: rgb(255 255 255 / .28); overflow: hidden; }
+.story .bars b { display: block; height: 100%; background: #fff; transform: scaleX(0); transform-origin: right; }
+.story .words { position: absolute; inset: auto 0 calc(66px + env(safe-area-inset-bottom)); margin: 0 auto; padding: 0 20px; max-width: 62rem; text-align: center; text-wrap: balance; font-size: clamp(1.05rem, .85rem + 1vw, 1.5rem); font-weight: 600; line-height: 1.45; text-shadow: 0 1px 3px #000, 0 0 14px #000; }
+.story nav { position: absolute; inset: auto 0 calc(14px + env(safe-area-inset-bottom)); display: flex; justify-content: center; gap: 8px; padding: 0 12px; }
+.story nav button { font: 600 .95rem Assistant, system-ui, sans-serif; color: #fff; background: rgb(20 22 36 / .72); border: 1px solid rgb(255 255 255 / .32); border-radius: 999px; min-height: 40px; padding: 0 16px; cursor: pointer; }
+.story nav button:hover { background: rgb(60 64 96 / .85); }
+.story nav button:focus-visible { outline: 3px solid #8dffb4; outline-offset: 2px; }
+.story nav button:disabled { opacity: .4; cursor: default; }
+.story nav .go { background: #fff; color: #10121e; border-color: #fff; }
+.story.plain .words { inset: 0; margin: auto; height: fit-content; max-height: 80vh; overflow: auto; }

@@ -52,6 +52,7 @@ A forgotten password cannot be recovered.
 - `js/battles.js`: 1V1 battles, one record per battle, which stays as the history. Players ask the server every few seconds; there is no push.
 - `js/friends.js`: friends, the card each player shows them, and the table of winners. Points and wins are counted in the browser, so a player with technical skills could fake them.
 - `js/learn.js`: the lessons and their figures.
+- `js/story.js`: plays the story of the event Doom's Matrixes, page after page, over the whole screen: a narrator, music, words and 3D pictures. `js/story-kit.js` builds the people, runes and lights, `js/story-scenes.js` has a scene for every page, and `js/story-sound.js` plays the music. All of these are loaded only when a story is opened.
 - `js/app.js`: the screens, the clock and the saved results.
 
 Tests (Node 20 or later):
@@ -59,3 +60,8 @@ Tests (Node 20 or later):
 ```bash
 node --test
 ```
+
+## Credits
+
+- 3D drawing: [three.js](https://threejs.org) r159, MIT (`js/vendor/three-LICENSE.txt`).
+- The narrator is a computer voice, "michael", from the [Phonikud](https://huggingface.co/thewh1teagle/phonikud-tts-checkpoints) text-to-speech models, which are for non-commercial use only (CC-NC). A commercial version of the game needs another voice in `audio/story/`.
