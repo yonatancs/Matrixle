@@ -10,6 +10,7 @@ globalThis.MatrixDoom = site => {
   // what was done here and is still on its way. Saved as 'raidEnds': matrices that ended and that the
   // server did not hear of yet, [{i, n, how, at}].
   let state = device.get('doom'), fighter = null, key = '', due = 0, asking = false, sending = null, last = '';
+  let heard = !A.available; // whether the server said how the battle stands, since the page was opened
   let rewarding = false; // back from a matrix, before its prizes were shown
   let picked = null, people = null, rack = '', news = '', swapping = '', gift = false; // what is open on the page
   const phase = () => E.phase(state, C.now());
@@ -51,7 +52,7 @@ globalThis.MatrixDoom = site => {
       const [s, f] = await Promise.all([now === 'over' ? null : E.look(user), user && (whole || !fighter || owed) ? E.fetch(user) : null]);
       if (site.who() !== user) return;
       if (now === 'over' && !f) store.set('fought', 'no');
-      take({ state: s, fighter: f });
+      heard = true; take({ state: s, fighter: f });
     } catch { due = Date.now() + 30e3; } finally { asking = false; }
     if (JSON.stringify([state, fighter]) !== was && here()) site.redraw();
     greet();
@@ -120,8 +121,8 @@ globalThis.MatrixDoom = site => {
   // The story comes up once for everyone who enters: the opening while the event is on, and then the end.
   const greet = () => {
     const now = phase();
-    if (now !== 'open' && now !== 'closed' || device.get('doomSaw') === now || rewarding || !site.free() || document.querySelector('.story, .doomed, dialog[open]')) return;
-    if (now === 'closed' && !state) return; // who won is not known yet
+    if (now !== 'open' && now !== 'closed' || device.get('doomSaw') === now || !heard || rewarding || !site.free() || document.querySelector('.story, .doomed, dialog[open]')) return;
+    if (now === 'closed' && !state) return; // who won is not known
     const begun = now === 'open';
     open('gate', TITLE, `<img src="img/doom.jpg" alt=""><div><h2 dir="ltr">${TITLE}</h2><p>${begun ? 'האיוונט התחיל. לפני הקרב, כדאי לדעת איך הכול התחיל.' : 'הקרב על גורל היקום הוכרע. רוצים לראות איך זה נגמר?'}</p>
       <button type="button" class="main" data-a="watch">${begun ? 'לסיפור' : 'לסיום'}</button><button type="button" class="quiet" data-a="skip">דילוג</button></div>`, (b, close) => {
