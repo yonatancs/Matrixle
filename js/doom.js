@@ -10,8 +10,10 @@ globalThis.MatrixDoom = site => {
   // what was done here and is still on its way. Saved as 'raidEnds': matrices that ended and that the
   // server did not hear of yet, [{i, n, how, at}].
   let state = device.get('doom'), fighter = null, key = '', due = 0, asking = false, sending = null, last = '';
+  let rewarding = false; // back from a matrix, before its prizes were shown
   let picked = null, people = null, rack = '', news = '', swapping = '', gift = false; // what is open on the page
   const phase = () => E.phase(state, C.now());
+  const solving = () => E.playing(C.now()); // whether matrices can be solved, also after a side has won
   const here = () => ['home', 'doom'].includes(site.view());
   const ends = () => store.get('raidEnds') || [];
   const take = ({ fighter: f, state: s }) => {
@@ -29,7 +31,7 @@ globalThis.MatrixDoom = site => {
     for (const x of ends()) {
       let now = null;
       try { now = await E.finish(user, x); }
-      catch (e) { if (e.code !== 'denied' || phase() === 'open') throw e; news = 'האיוונט נסגר לפני שהתוצאה האחרונה הגיעה.'; now = { fighter: await E.fetch(user) }; }
+      catch (e) { if (e.code !== 'denied' || solving()) throw e; news = 'האיוונט נסגר לפני שהתוצאה האחרונה הגיעה.'; now = { fighter: await E.fetch(user) }; }
       if (site.who() !== user) return;
       store.set('raidEnds', ends().filter(y => y.i !== x.i || y.n !== x.n));
       if (now) take(now);
@@ -86,7 +88,7 @@ globalThis.MatrixDoom = site => {
   const left = to => `<bdi dir="ltr" data-left="${to}">${time(Math.max(0, to - C.now()))}</bdi>`;
   // At every tick of the page. Moves from one part of the event to the next when its time comes.
   const tick = () => {
-    const now = phase(), at = C.now();
+    const at = C.now(), now = `${phase()} ${solving()}`;
     if (now !== last) { const first = !last; last = now; if (!first) { due = 0; refresh(true); if (here()) site.redraw(); } }
     for (const e of app.querySelectorAll('[data-until]')) { const t = splitTime(e.dataset.until - at); e.querySelectorAll('b').forEach((b, i) => { if (b.textContent !== two(t[i])) b.textContent = two(t[i]); }); }
     let done = false;
@@ -118,7 +120,7 @@ globalThis.MatrixDoom = site => {
   // The story comes up once for everyone who enters: the opening while the event is on, and then the end.
   const greet = () => {
     const now = phase();
-    if (now !== 'open' && now !== 'closed' || device.get('doomSaw') === now || !site.free() || document.querySelector('.story, .doomed, dialog[open]')) return;
+    if (now !== 'open' && now !== 'closed' || device.get('doomSaw') === now || rewarding || !site.free() || document.querySelector('.story, .doomed, dialog[open]')) return;
     if (now === 'closed' && !state) return; // who won is not known yet
     const begun = now === 'open';
     open('gate', TITLE, `<img src="img/doom.jpg" alt=""><div><h2 dir="ltr">${TITLE}</h2><p>${begun ? 'האיוונט התחיל. לפני הקרב, כדאי לדעת איך הכול התחיל.' : 'הקרב על גורל היקום הוכרע. רוצים לראות איך זה נגמר?'}</p>
@@ -209,9 +211,9 @@ globalThis.MatrixDoom = site => {
   };
   // Back from the matrix to the event, with what it gave.
   const back = ({ i, n }) => {
-    site.go('doom'); take({});
+    rewarding = true; site.go('doom'); take({});
     const got = stones()[i].got, boxes = E.waiting(fighter, site.bank());
-    if (got || boxes.includes(`l${i}-${n}`)) celebrate([...(got ? [`stone:${i}`] : []), ...boxes]);
+    celebrate(got || boxes.includes(`l${i}-${n}`) ? [...(got ? [`stone:${i}`] : []), ...boxes] : []).then(() => { rewarding = false; greet(); });
   };
   const taskOf = i => { const { type, size } = P.RAIDS[i]; return `${KIND[type]} <bdi dir="ltr">${size}×${size}</bdi>`; };
 
@@ -227,8 +229,8 @@ globalThis.MatrixDoom = site => {
     const now = phase();
     if (now === 'over') return gift ? `<section class="panel third">${V.draw(wear('doom-flag'), { plain: true, mood: 'happy' })}<div><p><b>פרס השתתפות</b> ב־${TITLE}: דגלון של דום. תודה שנלחמתם.</p><button type="button" class="line" data-rack="hold">לחנות</button></div></section>` : '';
     if (now === 'soon') return banner('הקרב על גורל היקום מתחיל ביום שלישי, 29.12, ב־14:30.', `${countdown(E.TIMES.open)}${A.available && !site.who() ? '<p>כדי להילחם צריך חשבון, ואפשר לפתוח אותו כבר עכשיו.</p><button type="button" class="line" id="to-account">פתיחת חשבון</button>' : ''}`);
-    const mine = fighter && now === 'open' ? `${fighter.piece ? 'השגתם את החתיכה שלכם.' : `יש לכם ${fighter.stones} מתוך ${E.STONES.length} אבנים.`}` : '';
-    return banner(now === 'open' ? mine || 'האיוונט התחיל. שש מטריצות, שש אבנים, שתי קבוצות.' : `${E.winner(state) === 'hero' ? 'טל קינן התעורר והיקומים ניצלו' : 'דום ניצח, והיקום שלו'}.`, `${gauge()}${button('enter', now === 'open' ? (fighter ? 'חזרה לקרב' : 'להצטרף לקרב') : 'לסיום ולתיבות')}`);
+    const mine = !fighter ? '' : fighter.piece ? (now === 'open' ? 'השגתם את החתיכה שלכם.' : '') : `יש לכם ${fighter.stones} מתוך ${E.STONES.length} אבנים.`, more = now === 'closed' && solving() && !(fighter && fighter.piece);
+    return banner(now === 'open' ? mine || 'האיוונט התחיל. שש מטריצות, שש אבנים, שתי קבוצות.' : `${E.winner(state) === 'hero' ? 'טל קינן התעורר והיקומים ניצלו' : 'דום ניצח, והיקום שלו'}.${more ? ` ${mine || 'עוד לא פתרתם?'} המטריצות פתוחות עד יום חמישי ב־20:00, בשביל התיבות והפרסים.` : ''}`, `${gauge()}${button('enter', now === 'open' ? (fighter ? 'חזרה לקרב' : 'להצטרף לקרב') : more ? 'למטריצות ולתיבות' : 'לסיום ולתיבות')}`);
   };
 
   const status = (x, i, busy) => {
@@ -249,6 +251,13 @@ globalThis.MatrixDoom = site => {
       <p>השעון מתחיל מיד ולא נעצר, גם אם יוצאים מהאתר. יש ${t.minutes} דקות ותשובה אחת. אחרי הזמן אפשר להמשיך, אבל תשובה נכונה שווה אז רק תיבה, בלי אבן. אחרי טעות או ויתור מחכים 10 דקות למטריצה חדשה.</p>
       ${product ? button('begin:computer', 'להתחיל') : `<p><b>איך פותרים?</b></p><div class="ways">${Object.entries(site.MODES).map(([k, name]) => `<button type="button" data-doom="begin:${k}"><b>${name}</b><span>${site.HOW[k]}</span></button>`).join('')}</div>`}
       ${button('pick:', 'ביטול', 'quiet')}</section>`;
+  };
+  const readyBox = () => (fighter.stones === E.STONES.length && !fighter.piece ? `<section class="panel boxes ready">${V.draw(wear('gauntlet6'), { plain: true, mood: 'happy' })}<p><b>כל שש האבנים אצלכם.</b> הכפפה מוכנה.</p>${button('snap', 'לנקוש באצבעות', 'main play')}</section>` : '');
+  // For whoever did not finish by the time a side won.
+  const extra = user => {
+    const about = 'הקרב הוכרע, אבל המטריצות פתוחות עד יום חמישי ב־20:00. כל פתרון בזמן נותן אבן ותיבה, שלוש אבנים נותנות תיבה מיוחדת, ושש אבנים נותנות נקישה, את הכפפה ועוד תיבה מיוחדת. מד הקבוצות כבר לא משתנה.';
+    return `<section class="total"><h2>עוד אפשר לזכות</h2><p>${about}</p></section>${fighter ? `${readyBox()}${chooser()}${board()}`
+      : user ? button('join', 'לפתור ולזכות', 'main play') : '<p class="note once">בשביל לשמור את הפרסים צריך חשבון.</p><button type="button" class="main play" id="to-account">הרשמה או כניסה</button>'}`;
   };
   const boxesText = n => (n === 1 ? 'תיבה אחת' : `${n} תיבות`);
   // [the boxes and third copies that wait for the player, the Doom points]
@@ -279,19 +288,19 @@ globalThis.MatrixDoom = site => {
   const view = () => {
     const now = phase(), user = site.who(), line = '<p class="say" id="say" role="status"></p>';
     if (now === 'soon' || now === 'over') { app.innerHTML = `${card() || `<section class="total"><h2>${TITLE}</h2><p>האיוונט נגמר. מה שזכיתם בו נשאר שלכם, בחנות.</p></section>`}<button type="button" class="line" id="home">לעמוד הראשי</button>`; $('home').onclick = () => site.go('home'); return; }
-    const head = `<section class="doom-head">${runes(3, 3, 2)}<div><h2 dir="ltr">${TITLE}</h2><p>${fighter ? (fighter.side === 'hero' ? 'אתם נלחמים לצד טל קינן' : 'אתם נלחמים לצד דום') : 'הקרב על גורל היקום'}</p></div>${runes(8, 3, 2, '#ffd36a')}</section>`;
+    const head = `<section class="doom-head">${runes(3, 3, 2)}<div><h2 dir="ltr">${TITLE}</h2><p>${fighter ? `${now === 'open' ? 'אתם נלחמים לצד' : 'אתם בצד של'} ${fighter.side === 'hero' ? 'טל קינן' : 'דום'}` : 'הקרב על גורל היקום'}</p></div>${runes(8, 3, 2, '#ffd36a')}</section>`;
     if (now === 'closed') {
       const saved = E.winner(state) === 'hero', prized = site.bank().owned.includes('doom-flag') && fighter;
       app.innerHTML = `${head}<section class="total"><h2>${saved ? 'היקומים ניצלו!' : 'היקום של דום'}</h2><p>${saved ? 'טל קינן התעורר משנתו.' : 'טל קינן הושמד לנצח.'}${fighter ? (fighter.side === E.winner(state) ? ' הצד שלכם ניצח.' : ' הפעם הצד השני ניצח.') : ''}</p></section>${gauge()}
         ${button('story', 'לסרטון הסיום')}${prized ? `<section class="panel third">${V.draw(wear('doom-flag'), { plain: true, mood: 'happy' })}<div><p><b>פרס השתתפות:</b> דגלון של דום ו־${E.PRIZE} נקודות דום. תודה שנלחמתם.</p><button type="button" class="line" data-use="doom-flag"${site.bank().hold === 'doom-flag' ? ' disabled' : ''}>${site.bank().hold === 'doom-flag' ? 'בשימוש' : 'ללבוש'}</button></div></section>` : ''}
-        ${line}<p class="note once">התיבות ונקודות הדום פתוחות עד שבת ב־12:00. עוד ${left(E.TIMES.end)}.</p>${fighter ? goods().join('') : ''}${catalogue()}${user ? crowd() : ''}${fighter ? `<div class="foot">${button('brief', 'איך משחקים בצד שלי', 'quiet')}</div>` : ''}<p class="note once">קול הקריין נוצר בעזרת Phonikud.</p>`;
+        ${line}${fighter ? goods()[0] : ''}${solving() && !(fighter && fighter.piece) ? extra(user) : ''}${fighter ? goods()[1] : ''}<p class="note once">התיבות ונקודות הדום פתוחות עד שבת ב־12:00. עוד ${left(E.TIMES.end)}.</p>
+        ${catalogue()}${user ? crowd() : ''}<div class="foot">${button('opening', 'סיפור הרקע', 'quiet')}${fighter ? button('brief', 'איך משחקים בצד שלי', 'quiet') : ''}</div><p class="note once">קול הקריין נוצר בעזרת Phonikud.</p>`;
     } else if (!fighter) {
       app.innerHTML = `${head}${gauge()}<section class="total"><p>מחלקים אתכם לאחת משתי הקבוצות, שווה בשווה. כל לוחם פותר שש מטריצות קשות מאוד, אוסף שש אבני אינסוף, נוקש באצבעות ומקבל חתיכה אחת של טל קינן. הקבוצה הראשונה עם ${E.GOAL} חתיכות מנצחת.</p></section>
         ${user ? button('join', 'להצטרף לקרב', 'main play') : '<p class="note once">בשביל להילחם צריך חשבון.</p><button type="button" class="main play" id="to-account">הרשמה או כניסה</button>'}${line}${catalogue()}${watchAgain(now)}`;
     } else {
-      const ready = fighter.stones === E.STONES.length && !fighter.piece;
       app.innerHTML = `${head}${gauge()}${line}
-        ${ready ? `<section class="panel boxes ready">${V.draw(wear('gauntlet6'), { plain: true, mood: 'happy' })}<p><b>כל שש האבנים אצלכם.</b> הכפפה מוכנה.</p>${button('snap', 'לנקוש באצבעות', 'main play')}</section>` : ''}
+        ${readyBox()}
         ${fighter.piece ? `<section class="panel boxes">${gem(fighter.side === 'hero' ? '#ffd968' : '#2c1f4a')}<p><b>${fighter.side === 'hero' ? 'החתיכה הזוהרת שלכם שמורה.' : 'קרעתם את החתיכה וכישפתם אותה.'}</b> עכשיו הכול תלוי בחברים לקבוצה.</p></section>` : ''}
         ${goods()[0]}${chooser()}${board()}${goods()[1]}
         <p class="note once">האיוונט נסגר ביום חמישי ב־20:00, או כשקבוצה אחת מגיעה ל־${E.GOAL} חתיכות.</p>
@@ -304,6 +313,7 @@ globalThis.MatrixDoom = site => {
     const [act, x] = b.dataset.doom.split(':'), again = () => { site.redraw(); const same = app.querySelector(`[data-doom^="${act}"]`); if (same) same.focus({ preventScroll: true }); };
     if (act === 'enter') { site.go('doom'); return refresh(true); }
     if (act === 'story') return play([phase() === 'open' ? 'open' : ending()], 'סיום');
+    if (act === 'opening') return play(['open'], 'סיום');
     if (act === 'brief') return play([fighter.side === 'hero' ? 'heroes' : 'doom'], 'סיום');
     if (act === 'rack') { rack = x; return again(); }
     if (act === 'pick') { picked = x === '' ? null : +x; site.redraw(); const el = app.querySelector(picked === null ? '.stones' : '.start'); if (el) el.scrollIntoView({ block: 'center' }); return; }
@@ -320,6 +330,7 @@ globalThis.MatrixDoom = site => {
         const now = await E.join(user, site.look()); if (site.who() !== user) return;
         if (!now) throw Object.assign(new Error('closed'), { code: 'closed' });
         take(now); people = null; site.redraw();
+        if (phase() !== 'open') { const el = app.querySelector('.stones'); return el && el.scrollIntoView({ block: 'center' }); }
         return play([fighter.side === 'hero' ? 'heroes' : 'doom'], 'לקרב');
       }
       if (ends().length) await flush();
@@ -332,7 +343,7 @@ globalThis.MatrixDoom = site => {
       if (act === 'snap') {
         const now = await E.snap(user); if (site.who() !== user) return;
         take(now);
-        if (!fighter.piece) { site.redraw(); return say('הקרב כבר הוכרע.'); }
+        if (!fighter.piece) { site.redraw(); return say('אי אפשר לנקוש עכשיו.'); }
         await snapShow(fighter.side); await celebrate(E.waiting(fighter, site.bank())); site.redraw(); greet();
       }
     });

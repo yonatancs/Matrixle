@@ -3,8 +3,8 @@
 globalThis.MatrixEvent = (() => {
   const A = globalThis.MatrixAccount, C = globalThis.MatrixCloud, P = globalThis.MatrixPuzzles, W = globalThis.MatrixRewards;
   // Israel is two hours ahead of UTC in winter. firestore.rules has the same times.
-  // open: the opening story, the sides and the matrices. close: the winner and the ending story,
-  // while boxes can still be opened. end: nothing of it is shown any more, and what was won stays.
+  // open: the opening story, the sides and the matrices. close: no more matrices. The winner and the
+  // ending story come then, or once a side has won, and boxes can still be opened. end: nothing of it is shown any more, and what was won stays.
   const TIMES = { open: Date.UTC(2026, 11, 29, 12, 30), close: Date.UTC(2026, 11, 31, 18, 0), end: Date.UTC(2027, 0, 2, 10, 0) };
   const GOAL = 5, REST = 10 * 60e3; // pieces that win, and the wait for another matrix of the same stone
   const SIDES = { hero: 'הלוחמים של טל', doom: 'הלוחמים של דום' };
@@ -22,6 +22,9 @@ globalThis.MatrixEvent = (() => {
   const START = { hero: 0, doom: 0, heroStones: 0, doomStones: 0, heroPieces: 0, doomPieces: 0 };
   const won = s => !!s && Math.max(s.heroPieces, s.doomPieces) >= GOAL;
   const phase = (state, now) => (now < TIMES.open ? 'soon' : now >= TIMES.end ? 'over' : now >= TIMES.close || won(state) ? 'closed' : 'open');
+  // The matrices stay open until the closing time also after a side has won: for stones, boxes and
+  // items. What both sides did together no longer changes then.
+  const playing = now => now >= TIMES.open && now < TIMES.close;
   // More pieces win, and then more stones. If all is equal the universe is saved.
   const winner = state => { const s = state || START; return (s.heroPieces - s.doomPieces || s.heroStones - s.doomStones) >= 0 ? 'hero' : 'doom'; };
 
@@ -45,8 +48,8 @@ globalThis.MatrixEvent = (() => {
 
   // The changes that a player makes, as (fighter, state) → [fighter, state], or null when it cannot be.
   const edit = (f, i, more) => ({ ...f, m: JSON.stringify(stonesOf(f).map((x, k) => (k === i ? { ...x, ...more(x) } : x))) });
-  const plus = (s, k) => ({ ...s, [k]: s[k] + 1 });
-  const smaller = s => (s.hero === s.doom ? (Math.random() < 0.5 ? 'hero' : 'doom') : s.hero < s.doom ? 'hero' : 'doom');
+  const plus = (s, k) => (won(s) ? s : { ...s, [k]: s[k] + 1 });
+  const smaller = s => (s.hero === s.doom || won(s) ? (Math.random() < 0.5 ? 'hero' : 'doom') : s.hero < s.doom ? 'hero' : 'doom');
   const STEPS = {
     begin: (i, now) => (f, s) => { const x = stonesOf(f)[i]; return x.got || busy(f) >= 0 || wait(x, now) ? null : [edit(f, i, y => ({ n: y.n + 1, at: now, out: 0 })), s]; },
     // how: 'stone', 'late' (a box and no stone) or 'out'.
@@ -69,7 +72,7 @@ globalThis.MatrixEvent = (() => {
     for (let tries = 0; ; tries++) {
       const [f, s] = await Promise.all([C.get(user, mine(key)), C.get(user, STATE)]), state = s ? s.data : START;
       const now = f ? { fighter: f.data, state } : null, next = f ? step && step(f.data, state) : join && join(state);
-      if (!next || won(state)) return now;
+      if (!next) return now;
       const list = [{ path: mine(key), data: next[0], version: f && f.version }];
       if (next[1] !== state) list.push({ path: STATE, data: next[1], version: s && s.version });
       try { await C.commit(user, list); return { fighter: next[0], state: next[1] }; }
@@ -150,6 +153,6 @@ globalThis.MatrixEvent = (() => {
     return fresh.length ? { ...bank, owned: [...bank.owned, ...fresh], doom: bank.doom + (fresh.includes('doom-flag') ? PRIZE : 0) } : bank;
   };
 
-  return { TIMES, GOAL, REST, SIDES, STONES, START, BOXES, PRICE, EXTRA, PRIZE, POOL, STEPS, phase, won, winner, stonesOf, running, busy, wait, inTime, seed, look, fetch, join, begin, finish, snap, people,
+  return { TIMES, GOAL, REST, SIDES, STONES, START, BOXES, PRICE, EXTRA, PRIZE, POOL, STEPS, phase, playing, won, winner, stonesOf, running, busy, wait, inTime, seed, look, fetch, join, begin, finish, snap, people,
     typeOf, earned, waiting, inside, open, buyable, buy, thirds, swaps, settle, due, collect };
 })();

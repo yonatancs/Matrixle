@@ -35,6 +35,13 @@ test('a player has one matrix at a time, waits after a mistake, and snaps with s
   for (const m of ['', 'x', '{}', '[1,2]', 'null']) assert.equal(E.stonesOf({ m }).length, 6);
 });
 
+test('after a side has won, players go on for their own prizes until the closing time', () => {
+  const { begin, finish, snap } = E.STEPS, done = { ...E.START, hero: 10, doom: 11, heroStones: 37, doomStones: 38, heroPieces: 5, doomPieces: 4 }; let f = player('doom'), s = done;
+  const { open, close } = E.TIMES; assert.deepEqual([open - 1, open, close - 1, close].map(E.playing), [false, true, true, false]);
+  for (let i = 0; i < 6; i++) { [f, s] = begin(i, open + i)(f, s); [f, s] = finish(i, 1, 'stone', open + i)(f, s); }
+  [f, s] = snap()(f, s); assert.deepEqual([f.stones, f.piece], [6, true]); assert.equal(s, done, 'the numbers of the sides stay'); assert.equal(E.earned(f).length, 8);
+});
+
 test('whoever took part gets one small prize after the event closes', () => {
   const tried = E.STEPS.finish(0, 1, 'out', 5)(...E.STEPS.begin(0, 1)(player(), E.START))[0];
   assert.equal(E.collect(W.EMPTY, tried, false), W.EMPTY); assert.equal(E.collect(W.EMPTY, player(), true), W.EMPTY);

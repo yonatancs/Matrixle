@@ -84,6 +84,7 @@ service cloud.firestore {
     // The event Doom's Matrixes. One record counts what both sides did, and everyone may see it.
     // Every player has a record of their own. When a player joins, wins a stone or gets a piece of
     // the king, both records change together, by one, and only between these times (as in js/event.js).
+    // Once a side has won, the shared record stays as it is, and players go on for their own prizes.
     function war() { return request.time >= timestamp.value(1798547400000) && request.time < timestamp.value(1798740000000); }
     function shared() { return /databases/$(database)/documents/doom/state; }
     function fighter() { return /databases/$(database)/documents/fighters/$(me()); }
@@ -94,6 +95,7 @@ service cloud.firestore {
         ? getAfter(shared()).data[k] == get(shared()).data[k] + 1 && getAfter(shared()).data.diff(get(shared()).data).affectedKeys() == [k].toSet()
         : getAfter(shared()).data[k] == 1);
     }
+    function counted(k) { return !undecided() || one(k); }
     function undecided() { return !exists(shared()) || (get(shared()).data.heroPieces < 5 && get(shared()).data.doomPieces < 5); }
     match /doom/state {
       function joins(d, k, other) { return d[k] == 1 && d[other] == 0 && d.heroStones == 0 && d.doomStones == 0 && d.heroPieces == 0 && d.doomPieces == 0; }
@@ -110,14 +112,14 @@ service cloud.firestore {
           && d.side in ['hero', 'doom'] && d.stones is int && d.stones >= 0 && d.stones <= 6 && d.piece is bool && short(d.m, 4000);
       }
       allow read: if player();
-      // Everyone joins the smaller side.
-      allow create: if player() && key == me() && war() && undecided() && valid(request.resource.data)
-        && request.resource.data.stones == 0 && request.resource.data.piece == false && one(request.resource.data.side)
-        && (!exists(shared()) || get(shared()).data[request.resource.data.side] <= get(shared()).data[request.resource.data.side == 'hero' ? 'doom' : 'hero']);
-      allow update: if player() && key == me() && war() && undecided() && valid(request.resource.data)
+      // Everyone joins the smaller side, as long as no side has won.
+      allow create: if player() && key == me() && war() && valid(request.resource.data)
+        && request.resource.data.stones == 0 && request.resource.data.piece == false && counted(request.resource.data.side)
+        && (!undecided() || !exists(shared()) || get(shared()).data[request.resource.data.side] <= get(shared()).data[request.resource.data.side == 'hero' ? 'doom' : 'hero']);
+      allow update: if player() && key == me() && war() && valid(request.resource.data)
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['look', 'stones', 'piece', 'm'])
-        && (request.resource.data.stones == resource.data.stones || (request.resource.data.stones == resource.data.stones + 1 && request.resource.data.piece == resource.data.piece && one(resource.data.side + 'Stones')))
-        && (request.resource.data.piece == resource.data.piece || (request.resource.data.piece && resource.data.stones == 6 && request.resource.data.stones == 6 && one(resource.data.side + 'Pieces')));
+        && (request.resource.data.stones == resource.data.stones || (request.resource.data.stones == resource.data.stones + 1 && request.resource.data.piece == resource.data.piece && counted(resource.data.side + 'Stones')))
+        && (request.resource.data.piece == resource.data.piece || (request.resource.data.piece && resource.data.stones == 6 && request.resource.data.stones == 6 && counted(resource.data.side + 'Pieces')));
     }
 
     // 1V1 as it was before battles. Can go once no open page uses it.
